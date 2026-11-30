@@ -8,7 +8,9 @@ import { copyWorkoutStructure } from '@/domain/workoutCopy';
 import { createDraftWorkout } from '@/domain/workoutFactory';
 import { nextSetIssueLevel } from '@/domain/setIssue';
 import type { ExerciseClusterKind, Workout, WorkoutOperationOutcome } from '@/domain/workout';
-import { findWorkoutById, saveWorkout } from '@/persistence/workoutRepository';
+import { assignWorkoutToProgramDay, createWorkoutFromProgramDay, withoutProgramAssignment } from '@/domain/programAssignment';
+import type { TrainingProgram } from '@/domain/trainingProgram';
+import { findWorkoutById, listAllWorkouts, saveWorkout } from '@/persistence/workoutRepository';
 
 export interface UseWorkoutDraft {
     readonly workout: Ref<Workout | undefined>;
@@ -17,7 +19,10 @@ export interface UseWorkoutDraft {
     readonly rejectionReason: Ref<string | undefined>;
     load(id: string): Promise<void>;
     createDraft(workoutDate: string, source?: Workout): Promise<Workout>;
+    createDraftFromProgramDay(workoutDate: string, program: TrainingProgram, dayId: string): Promise<Workout>;
     flushPendingSave(): Promise<void>;
+    assignToProgramDay(program: TrainingProgram, dayId: string): void;
+    clearProgramAssignment(): void;
     updateNotes(notes: string): void;
     updateDate(workoutDate: string): void;
     addMuscleGroup(name: string): void;
@@ -58,6 +63,16 @@ export function useWorkoutDraft(): UseWorkoutDraft {
 
     async function createDraft(workoutDate: string, source?: Workout): Promise<Workout> {
         const created = source ? copyWorkoutStructure(source, workoutDate) : createDraftWorkout(workoutDate);
+        await saveWorkout(created);
+        rejectionReason.value = undefined;
+        workout.value = created;
+        return created;
+    }
+
+    async function createDraftFromProgramDay(
+            workoutDate: string, program: TrainingProgram, dayId: string): Promise<Workout> {
+        const savedWorkouts = await listAllWorkouts();
+        const created = createWorkoutFromProgramDay(savedWorkouts, program, dayId, workoutDate);
         await saveWorkout(created);
         rejectionReason.value = undefined;
         workout.value = created;
@@ -230,6 +245,18 @@ export function useWorkoutDraft(): UseWorkoutDraft {
         commitWorkout(next);
     }
 
+    function assignToProgramDay(program: TrainingProgram, dayId: string): void {
+        const current = requireLoadedWorkout();
+        const next = assignWorkoutToProgramDay(current, program, dayId);
+        commitWorkout(next);
+    }
+
+    function clearProgramAssignment(): void {
+        const current = requireLoadedWorkout();
+        const next = withoutProgramAssignment(current);
+        commitWorkout(next);
+    }
+
     function complete(): void {
         const current = requireLoadedWorkout();
         const outcome = completion.completeWorkout(current);
@@ -249,7 +276,10 @@ export function useWorkoutDraft(): UseWorkoutDraft {
         rejectionReason,
         load,
         createDraft,
+        createDraftFromProgramDay,
         flushPendingSave: () => autosave.flush(),
+        assignToProgramDay,
+        clearProgramAssignment,
         updateNotes,
         updateDate,
         addMuscleGroup,
