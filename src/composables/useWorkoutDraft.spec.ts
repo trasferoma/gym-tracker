@@ -7,6 +7,7 @@ import { findWorkoutById, saveWorkout } from '@/persistence/workoutRepository';
 import { wrapExercisesInSingleClusters } from '@/domain/exerciseClusters';
 import { createDraftWorkout, createExercise, createExerciseCluster } from '@/domain/workoutFactory';
 import type { Workout } from '@/domain/workout';
+import type { TrainingProgram } from '@/domain/trainingProgram';
 
 afterEach(async () => {
     vi.restoreAllMocks();
@@ -261,5 +262,121 @@ describe('operazioni rifiutate', () => {
 
         const persisted = await findWorkoutById(seeded.id);
         expect(persisted).toEqual(seeded);
+    });
+});
+
+const program: TrainingProgram = {
+    id: 'program-1',
+    name: 'Scheda A',
+    days: [
+        { id: 'day-1', name: 'Push', position: 0 },
+        { id: 'day-2', name: 'Pull', position: 1 }
+    ],
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: '2026-01-01T00:00:00.000Z'
+};
+
+describe('associazione al programma', () => {
+    it('associa la bozza alla giornata, aggiorna updatedAt e salva tramite autosave', async () => {
+        const seeded = await seedWorkout({ updatedAt: '2026-01-01T00:00:00.000Z' });
+        const draft = useWorkoutDraft();
+        await draft.load(seeded.id);
+
+        draft.assignToProgramDay(program, 'day-1');
+        await draft.flushPendingSave();
+
+        expect(draft.workout.value?.programAssignment).toEqual({ programId: 'program-1', dayId: 'day-1' });
+        expect(draft.workout.value?.updatedAt).not.toBe('2026-01-01T00:00:00.000Z');
+        const persisted = await findWorkoutById(seeded.id);
+        expect(persisted?.programAssignment).toEqual({ programId: 'program-1', dayId: 'day-1' });
+    });
+
+    it('associa anche un allenamento completato, che resta completato', async () => {
+        const seeded = await seedWorkout({ status: 'completed' });
+        const draft = useWorkoutDraft();
+        await draft.load(seeded.id);
+
+        draft.assignToProgramDay(program, 'day-2');
+        await draft.flushPendingSave();
+
+        const persisted = await findWorkoutById(seeded.id);
+        expect(persisted?.status).toBe('completed');
+        expect(persisted?.programAssignment).toEqual({ programId: 'program-1', dayId: 'day-2' });
+    });
+
+    it('rifiuta con un Error la giornata che il programma non contiene', async () => {
+        const seeded = await seedWorkout();
+        const draft = useWorkoutDraft();
+        await draft.load(seeded.id);
+
+        expect(() => draft.assignToProgramDay(program, 'day-assente')).toThrow(Error);
+        await draft.flushPendingSave();
+
+        const persisted = await findWorkoutById(seeded.id);
+        expect(persisted?.programAssignment).toBeUndefined();
+    });
+
+    it("toglie l'associazione anche da un completato, che resta completato", async () => {
+        const seeded = await seedWorkout({
+            status: 'completed',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+            programAssignment: { programId: 'program-1', dayId: 'day-1' }
+        });
+        const draft = useWorkoutDraft();
+        await draft.load(seeded.id);
+
+        draft.clearProgramAssignment();
+        await draft.flushPendingSave();
+
+        expect(draft.workout.value?.updatedAt).not.toBe('2026-01-01T00:00:00.000Z');
+        const persisted = await findWorkoutById(seeded.id);
+        expect(persisted?.status).toBe('completed');
+        expect(persisted?.programAssignment).toBeUndefined();
+    });
+
+    it('richiede un allenamento caricato', () => {
+        const draft = useWorkoutDraft();
+
+        expect(() => draft.assignToProgramDay(program, 'day-1')).toThrow('Nessun allenamento caricato.');
+        expect(() => draft.clearProgramAssignment()).toThrow('Nessun allenamento caricato.');
+    });
+});
+
+describe('createDraftFromProgramDay', () => {
+    it("copia la base completata più recente della giornata con i pesi ed eredita l'associazione", async () => {
+        const assignment = { programId: 'program-1', dayId: 'day-1' };
+        const olderGroup = { id: 'g-old', name: 'Vecchio', position: 0, clusters: [] };
+        const exercise = createExercise('Panca', 0);
+        const weighedSet = { id: 'set-1', position: 0, repetitions: 8, weight: 60, completed: true, notes: '' };
+        const cluster = createExerciseCluster({ ...exercise, sets: [weighedSet] }, 0);
+        const newerGroup = { id: 'g-new', name: 'Petto', position: 0, clusters: [cluster] };
+        await seedWorkout({
+            workoutDate: '2026-02-01', status: 'completed', programAssignment: assignment, muscleGroups: [olderGroup]
+        });
+        await seedWorkout({
+            workoutDate: '2026-02-08', status: 'completed', programAssignment: assignment, muscleGroups: [newerGroup]
+        });
+        const draft = useWorkoutDraft();
+
+        const created = await draft.createDraftFromProgramDay('2026-02-15', program, 'day-1');
+
+        expect(created.status).toBe('draft');
+        expect(created.workoutDate).toBe('2026-02-15');
+        expect(created.programAssignment).toEqual(assignment);
+        expect(created.muscleGroups.map((group) => group.name)).toEqual(['Petto']);
+        const copiedSet = created.muscleGroups[0]?.clusters[0]?.exercises[0]?.sets[0];
+        expect(copiedSet?.weight).toBe(60);
+        expect(draft.workout.value?.id).toBe(created.id);
+        expect(await findWorkoutById(created.id)).toEqual(created);
+    });
+
+    it('senza una base crea una bozza vuota associata alla giornata e la salva', async () => {
+        const draft = useWorkoutDraft();
+
+        const created = await draft.createDraftFromProgramDay('2026-02-15', program, 'day-2');
+
+        expect(created.muscleGroups).toEqual([]);
+        expect(created.programAssignment).toEqual({ programId: 'program-1', dayId: 'day-2' });
+        expect(await findWorkoutById(created.id)).toEqual(created);
     });
 });
