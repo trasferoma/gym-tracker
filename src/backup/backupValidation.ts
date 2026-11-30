@@ -1,5 +1,7 @@
 import { isValidLocalDate } from '@/domain/localDate';
+import { resolveProgramAssignment } from '@/domain/programAssignment';
 import type { SetIssueLevel } from '@/domain/setIssue';
+import type { TrainingProgram, TrainingProgramDay } from '@/domain/trainingProgram';
 import { checkClusterInvariants } from '@/domain/exerciseClusters';
 import type {
     Exercise,
@@ -8,6 +10,7 @@ import type {
     ExerciseSet,
     MuscleGroupWorkout,
     Workout,
+    WorkoutProgramAssignment,
     WorkoutStatus
 } from '@/domain/workout';
 import { BACKUP_FORMAT_VERSION, type BackupFile } from './backupFormat';
@@ -38,9 +41,53 @@ function parseBackupFile(input: unknown): BackupFile {
     const file = requireRecord(input, 'Il file');
     requireExactFormatVersion(file.formatVersion);
     const exportedAt = requireNonEmptyString(file.exportedAt, 'La data di esportazione (exportedAt)');
+    const rawPrograms = requireArray(file.programs, 'L\'elenco dei programmi (programs)');
+    const programs = rawPrograms.map((rawProgram, index) => parseTrainingProgram(rawProgram, index));
+    requireUniqueProgramIds(programs);
+    requireUniqueDayIds(programs);
     const rawWorkouts = requireArray(file.workouts, 'L\'elenco degli allenamenti (workouts)');
     const workouts = rawWorkouts.map((rawWorkout, index) => parseWorkout(rawWorkout, index));
-    return { formatVersion: BACKUP_FORMAT_VERSION, exportedAt, workouts };
+    workouts.forEach((workout, index) => requireResolvableProgramAssignment(workout, programs, index));
+    return { formatVersion: BACKUP_FORMAT_VERSION, exportedAt, programs, workouts };
+}
+
+function parseTrainingProgram(rawProgram: unknown, index: number): TrainingProgram {
+    const label = `Il programma in posizione ${index}`;
+    const program = requireRecord(rawProgram, label);
+    const id = requireNonEmptyString(program.id, `${label}: id`);
+    const name = requireNonEmptyString(program.name, `${label}: name`);
+    const createdAt = requireNonEmptyString(program.createdAt, `${label}: createdAt`);
+    const updatedAt = requireNonEmptyString(program.updatedAt, `${label}: updatedAt`);
+    const rawDays = requireArray(program.days, `${label}: days`);
+    const days = rawDays.map((rawDay, dayIndex) => parseProgramDay(rawDay, label, dayIndex));
+    requireContiguousPositions(days, `${label}: days`);
+    return { id, name, days, createdAt, updatedAt };
+}
+
+function parseProgramDay(rawDay: unknown, programLabel: string, index: number): TrainingProgramDay {
+    const label = `${programLabel}, giornata in posizione ${index}`;
+    const day = requireRecord(rawDay, label);
+    const id = requireNonEmptyString(day.id, `${label}: id`);
+    const name = requireNonEmptyString(day.name, `${label}: name`);
+    const position = requireFiniteNumber(day.position, `${label}: position`);
+    return { id, name, position };
+}
+
+function requireUniqueProgramIds(programs: readonly TrainingProgram[]): void {
+    const programIds = programs.map((program) => program.id);
+    requireNoDuplicates(programIds, 'I programmi');
+}
+
+function requireUniqueDayIds(programs: readonly TrainingProgram[]): void {
+    const dayIds = programs.flatMap((program) => program.days.map((day) => day.id));
+    requireNoDuplicates(dayIds, 'Le giornate dei programmi');
+}
+
+function requireNoDuplicates(ids: readonly string[], label: string): void {
+    const uniqueIds = new Set(ids);
+    if (uniqueIds.size !== ids.length) {
+        fail(`${label} devono avere id distinti: trovato un id ripetuto.`);
+    }
 }
 
 function parseWorkout(rawWorkout: unknown, index: number): Workout {
@@ -55,7 +102,36 @@ function parseWorkout(rawWorkout: unknown, index: number): Workout {
     const rawMuscleGroups = requireArray(workout.muscleGroups, `${label}: muscleGroups`);
     const muscleGroups = rawMuscleGroups.map((rawGroup, groupIndex) => parseMuscleGroup(rawGroup, label, groupIndex));
     requireContiguousPositions(muscleGroups, `${label}: muscleGroups`);
-    return { id, workoutDate, status, notes, muscleGroups, createdAt, updatedAt };
+    const programAssignment = requireOptionalProgramAssignment(workout.programAssignment, `${label}: programAssignment`);
+    return programAssignment === undefined
+            ? { id, workoutDate, status, notes, muscleGroups, createdAt, updatedAt }
+            : { id, workoutDate, status, notes, muscleGroups, programAssignment, createdAt, updatedAt };
+}
+
+function requireOptionalProgramAssignment(value: unknown, label: string): WorkoutProgramAssignment | undefined {
+    if (value === undefined) {
+        return undefined;
+    }
+    const assignment = requireRecord(value, label);
+    const programId = requireNonEmptyString(assignment.programId, `${label}.programId`);
+    const dayId = requireNonEmptyString(assignment.dayId, `${label}.dayId`);
+    return { programId, dayId };
+}
+
+function requireResolvableProgramAssignment(
+        workout: Workout,
+        programs: readonly TrainingProgram[],
+        index: number): void {
+    const assignment = workout.programAssignment;
+    if (assignment === undefined || resolveProgramAssignment(workout, programs) !== undefined) {
+        return;
+    }
+    const label = `L'allenamento in posizione ${index}: programAssignment`;
+    const programExists = programs.some((program) => program.id === assignment.programId);
+    const problem = programExists
+            ? 'punta a una giornata che non appartiene al programma'
+            : 'punta a un programma che non è nel file';
+    fail(`${label} ${problem}.`);
 }
 
 function parseMuscleGroup(rawGroup: unknown, workoutLabel: string, index: number): MuscleGroupWorkout {

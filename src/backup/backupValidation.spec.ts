@@ -1,9 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
+import { buildBackupFile } from './backupExport';
 import { validateBackupFile } from './backupValidation';
 import { wrapExercisesInSingleClusters } from '@/domain/exerciseClusters';
 import { createDraftWorkout, createExercise, createExerciseSet, createMuscleGroupWorkout } from '@/domain/workoutFactory';
+import { assignWorkoutToProgramDay } from '@/domain/programAssignment';
+import type { TrainingProgram } from '@/domain/trainingProgram';
 import type { Exercise, ExerciseCluster, Workout } from '@/domain/workout';
+
+function buildProgram(id: string, name: string, dayIds: readonly string[]): TrainingProgram {
+    const days = dayIds.map((dayId, position) => ({ id: dayId, name: `Giorno ${position}`, position }));
+    return { id, name, days, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z' };
+}
 
 function buildValidWorkout(): Workout {
     const exercise = { ...createExercise('Panca piana', 0), sets: [createExerciseSet(0, 6, 20)] };
@@ -11,8 +19,19 @@ function buildValidWorkout(): Workout {
     return { ...createDraftWorkout('2026-01-15'), muscleGroups: [group] };
 }
 
-function buildBackupFilePayload(workouts: readonly unknown[] = [buildValidWorkout()]): Record<string, unknown> {
-    return { formatVersion: 2, exportedAt: '2026-01-20T10:00:00.000Z', workouts };
+function buildBackupFilePayload(
+        workouts: readonly unknown[] = [buildValidWorkout()],
+        programs: readonly unknown[] = []): Record<string, unknown> {
+    return { formatVersion: 3, exportedAt: '2026-01-20T10:00:00.000Z', programs, workouts };
+}
+
+function expectPayloadRejection(payload: unknown, expectedReason: string): void {
+    const outcome = validateBackupFile(payload);
+
+    expect(outcome.valid).toBe(false);
+    if (!outcome.valid) {
+        expect(outcome.reason).toContain(expectedReason);
+    }
 }
 
 function firstCluster(workout: Workout): ExerciseCluster {
@@ -64,7 +83,8 @@ describe('validateBackupFile', () => {
 
         expect(result.valid).toBe(true);
         if (result.valid) {
-            expect(result.backup.formatVersion).toBe(2);
+            expect(result.backup.formatVersion).toBe(3);
+            expect(result.backup.programs).toEqual([]);
             expect(result.backup.workouts).toEqual([workout]);
         }
     });
@@ -76,18 +96,18 @@ describe('validateBackupFile', () => {
     });
 
     it('rifiuta una versione del formato ignota', () => {
-        const invalidFile = { ...buildBackupFilePayload(), formatVersion: 1 };
+        const invalidFile = { ...buildBackupFilePayload(), formatVersion: 2 };
 
         const outcome = validateBackupFile(invalidFile);
 
         expect(outcome.valid).toBe(false);
         if (!outcome.valid) {
-            expect(outcome.reason).toContain('Versione del formato non supportata');
+            expect(outcome.reason).toContain('Versione del formato non supportata: attesa 3, trovata 2.');
         }
     });
 
     it('rifiuta un file senza il campo workouts', () => {
-        const invalidFile = { formatVersion: 2, exportedAt: '2026-01-20T10:00:00.000Z' };
+        const invalidFile = { formatVersion: 3, exportedAt: '2026-01-20T10:00:00.000Z', programs: [] };
 
         const outcome = validateBackupFile(invalidFile);
 
@@ -250,5 +270,133 @@ describe('validateBackupFile: raggruppamenti', () => {
 
     it('rifiuta un esercizio che conserva la posizione che aveva nel gruppo', () => {
         expectRejection(workoutWithFirstExercise(buildValidWorkout(), { position: 3 }), 'contigue');
+    });
+});
+
+describe('validateBackupFile: programmi', () => {
+    it('rifiuta un file senza il campo programs', () => {
+        const invalidFile = { formatVersion: 3, exportedAt: '2026-01-20T10:00:00.000Z', workouts: [] };
+
+        expectPayloadRejection(invalidFile, 'programs');
+    });
+
+    it('accetta programmi con giornate e li restituisce tipizzati', () => {
+        const program = buildProgram('program-1', 'Prova', ['day-a', 'day-b']);
+
+        const outcome = validateBackupFile(buildBackupFilePayload([], [program]));
+
+        expect(outcome.valid).toBe(true);
+        if (outcome.valid) {
+            expect(outcome.backup.programs).toEqual([program]);
+        }
+    });
+
+    it('accetta due programmi con lo stesso nome e due giornate con lo stesso nome', () => {
+        const first = buildProgram('program-1', 'Prova', ['day-a', 'day-b']);
+        const second = buildProgram('program-2', 'Prova', ['day-c']);
+        const sameDayName = first.days.map((day) => ({ ...day, name: 'Giorno A' }));
+
+        const outcome = validateBackupFile(buildBackupFilePayload([], [{ ...first, days: sameDayName }, second]));
+
+        expect(outcome.valid).toBe(true);
+    });
+
+    it.each([
+        ['id vuoto', { id: '' }, 'id'],
+        ['nome vuoto', { name: '' }, 'name'],
+        ['createdAt vuoto', { createdAt: '' }, 'createdAt'],
+        ['updatedAt mancante', { updatedAt: undefined }, 'updatedAt'],
+        ['days non elenco', { days: 'giorni' }, 'days'],
+        ['giornata con id vuoto', { days: [{ id: '', name: 'A', position: 0 }] }, 'id'],
+        ['giornata con nome vuoto', { days: [{ id: 'd', name: '', position: 0 }] }, 'name'],
+        ['posizioni non contigue', { days: [{ id: 'd', name: 'A', position: 1 }] }, 'contigue']
+    ])('rifiuta un programma con %s', (_description, changes, expectedReason) => {
+        const program = { ...buildProgram('program-1', 'Prova', ['day-a']), ...changes };
+
+        expectPayloadRejection(buildBackupFilePayload([], [program]), expectedReason);
+    });
+
+    it('rifiuta id di programma ripetuti', () => {
+        const programs = [buildProgram('program-1', 'Uno', ['day-a']), buildProgram('program-1', 'Due', ['day-b'])];
+
+        expectPayloadRejection(buildBackupFilePayload([], programs), 'id distinti');
+    });
+
+    it('rifiuta id di giornata ripetuti fra programmi diversi', () => {
+        const programs = [buildProgram('program-1', 'Uno', ['day-a']), buildProgram('program-2', 'Due', ['day-a'])];
+
+        expectPayloadRejection(buildBackupFilePayload([], programs), 'id distinti');
+    });
+});
+
+describe('validateBackupFile: associazione al programma', () => {
+    const program = buildProgram('program-1', 'Prova', ['day-a', 'day-b']);
+
+    it('accetta l associazione a una giornata del programma e la restituisce come nuovo oggetto', () => {
+        const assignedWorkout = assignWorkoutToProgramDay(buildValidWorkout(), program, 'day-b');
+        const rawAssignment = { ...assignedWorkout.programAssignment, extra: 'ignorato' };
+        const rawWorkout = { ...assignedWorkout, programAssignment: rawAssignment };
+
+        const outcome = validateBackupFile(buildBackupFilePayload([rawWorkout], [program]));
+
+        expect(outcome.valid).toBe(true);
+        if (outcome.valid) {
+            const restored = outcome.backup.workouts[0]!.programAssignment;
+            expect(restored).toStrictEqual({ programId: 'program-1', dayId: 'day-b' });
+            expect(restored).not.toBe(rawAssignment);
+        }
+    });
+
+    it('non aggiunge la chiave programAssignment a un allenamento non associato', () => {
+        const outcome = validateBackupFile(buildBackupFilePayload([buildValidWorkout()], [program]));
+
+        expect(outcome.valid).toBe(true);
+        if (outcome.valid) {
+            expect(outcome.backup.workouts[0]).not.toHaveProperty('programAssignment');
+        }
+    });
+
+    it('rifiuta un associazione che punta a un programma assente dal file', () => {
+        const orphan = { ...buildValidWorkout(), programAssignment: { programId: 'altro', dayId: 'day-a' } };
+
+        expectPayloadRejection(
+            buildBackupFilePayload([orphan], [program]),
+            'L\'allenamento in posizione 0: programAssignment punta a un programma che non è nel file.');
+    });
+
+    it('rifiuta un associazione che punta a una giornata di un altro programma', () => {
+        const other = buildProgram('program-2', 'Altro', ['day-z']);
+        const crossed = { ...buildValidWorkout(), programAssignment: { programId: 'program-1', dayId: 'day-z' } };
+
+        expectPayloadRejection(
+            buildBackupFilePayload([buildValidWorkout(), crossed], [program, other]),
+            'L\'allenamento in posizione 1: programAssignment punta a una giornata che non appartiene al programma.');
+    });
+
+    it.each([
+        ['null', null],
+        ['una stringa', 'program-1'],
+        ['senza dayId', { programId: 'program-1' }],
+        ['con programId vuoto', { programId: '', dayId: 'day-a' }]
+    ])('rifiuta un associazione malformata: %s', (_description, programAssignment) => {
+        const workout = { ...buildValidWorkout(), programAssignment };
+
+        expectPayloadRejection(buildBackupFilePayload([workout], [program]), 'programAssignment');
+    });
+
+    it('conserva le associazioni nell andata e ritorno di export e validazione', () => {
+        const associated = assignWorkoutToProgramDay(buildValidWorkout(), program, 'day-a');
+        const notAssociated = { ...buildValidWorkout(), id: 'not-associated' };
+        const content = { programs: [program], workouts: [associated, notAssociated] };
+        const exported = JSON.parse(JSON.stringify(buildBackupFile(content, new Date())));
+
+        const outcome = validateBackupFile(exported);
+
+        expect(outcome.valid).toBe(true);
+        if (outcome.valid) {
+            expect(outcome.backup.workouts[0]!.programAssignment).toStrictEqual(associated.programAssignment);
+            expect(outcome.backup.workouts[1]).not.toHaveProperty('programAssignment');
+            expect(outcome.backup.programs).toEqual([program]);
+        }
     });
 });

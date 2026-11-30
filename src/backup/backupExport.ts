@@ -1,12 +1,12 @@
 import { toLocalDate } from '@/domain/localDate';
-import type { Workout } from '@/domain/workout';
-import { BACKUP_FORMAT_VERSION, type BackupFile } from './backupFormat';
+import { BACKUP_FORMAT_VERSION, type BackupContent, type BackupFile } from './backupFormat';
 
-export function buildBackupFile(workouts: readonly Workout[], exportedAt: Date): BackupFile {
+export function buildBackupFile(content: BackupContent, exportedAt: Date): BackupFile {
     return {
         formatVersion: BACKUP_FORMAT_VERSION,
         exportedAt: exportedAt.toISOString(),
-        workouts
+        programs: content.programs,
+        workouts: content.workouts
     };
 }
 
