@@ -1,6 +1,7 @@
 import Dexie, { type Table, type Transaction } from 'dexie';
 
 import { wrapExercisesInSingleClusters } from '@/domain/exerciseClusters';
+import type { TrainingProgram } from '@/domain/trainingProgram';
 import type { Exercise, MuscleGroupWorkout, Workout } from '@/domain/workout';
 
 export interface AppMetaEntry {
@@ -21,6 +22,7 @@ const WORKOUT_INDEXES = 'id, workoutDate, status, createdAt';
 export class GymTrackerDatabase extends Dexie {
     workouts!: Table<Workout, string>;
     appMeta!: Table<AppMetaEntry, string>;
+    programs!: Table<TrainingProgram, string>;
 
     constructor(databaseName = 'gym-tracker') {
         super(databaseName);
@@ -32,6 +34,11 @@ export class GymTrackerDatabase extends Dexie {
             workouts: WORKOUT_INDEXES,
             appMeta: 'key'
         }).upgrade(wrapExercisesOfStoredWorkouts);
+        this.version(3).stores({
+            workouts: WORKOUT_INDEXES,
+            appMeta: 'key',
+            programs: 'id'
+        });
     }
 }
 
