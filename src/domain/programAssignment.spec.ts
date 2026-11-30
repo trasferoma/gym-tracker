@@ -275,6 +275,29 @@ describe('createWorkoutFromProgramDay', () => {
         expect(created.programAssignment).toEqual({ programId: PROGRAM_ID, dayId: DAY_A_ID });
     });
 
+    it('con base riporta i marcatori delle serie e lascia assente la chiave dove non ci sono', () => {
+        const base = buildBenchPressWorkout(10);
+        const baseExercise = base.muscleGroups[0]!.clusters[0]!.exercises[0]!;
+        const issues = ['warning', 'critical', 'progress'] as const;
+        const setsWithIssues = baseExercise.sets.map((set, index) => {
+            const issue = issues[index];
+            return issue === undefined ? set : { ...set, issue };
+        });
+        const baseWithIssues: Workout = {
+            ...base,
+            muscleGroups: [{
+                ...base.muscleGroups[0]!,
+                clusters: wrapExercisesInSingleClusters([{ ...baseExercise, sets: setsWithIssues }])
+            }]
+        };
+
+        const created = createWorkoutFromProgramDay([baseWithIssues], buildProgram(), DAY_A_ID, '2026-04-01');
+
+        const copiedSets = created.muscleGroups[0]!.clusters[0]!.exercises[0]!.sets;
+        expect(copiedSets.map((set) => set.issue)).toEqual(['warning', 'critical', 'progress', undefined]);
+        expect('issue' in copiedSets[3]!).toBe(false);
+    });
+
     it('lancia un errore se la giornata non appartiene al programma', () => {
         expect(() => createWorkoutFromProgramDay([], buildProgram(), 'day-estranea', '2026-04-01')).toThrow(Error);
     });

@@ -178,7 +178,7 @@ describe('validateBackupFile', () => {
         }
     });
 
-    it.each(['warning', 'critical'] as const)('accetta una serie con issue "%s"', (issue) => {
+    it.each(['warning', 'critical', 'progress'] as const)('accetta una serie con issue "%s"', (issue) => {
         const workoutWithIssue = workoutWithFirstSet(buildValidWorkout(), { issue });
 
         const outcome = validateBackupFile(buildBackupFilePayload([workoutWithIssue]));

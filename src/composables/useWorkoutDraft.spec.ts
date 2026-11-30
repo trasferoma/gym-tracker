@@ -74,6 +74,35 @@ describe('createDraft', () => {
         expect(created.muscleGroups[0]?.name).toBe('Petto');
         expect(created.workoutDate).toBe('2026-02-11');
     });
+
+    it('con sorgente porta i marcatori delle serie e non eredita l\'associazione di programma', async () => {
+        const source = await seedWorkout({
+            programAssignment: { programId: 'program-1', dayId: 'day-a' },
+            muscleGroups: [{
+                id: 'group-petto',
+                name: 'Petto',
+                position: 0,
+                clusters: wrapExercisesInSingleClusters([{
+                    id: 'exercise-panca',
+                    name: 'Panca piana',
+                    position: 0,
+                    notes: '',
+                    sets: [
+                        { id: 'set-1', position: 0, repetitions: 10, weight: 20, completed: true, notes: '', issue: 'progress' },
+                        { id: 'set-2', position: 1, repetitions: 10, weight: 20, completed: true, notes: '' }
+                    ]
+                }])
+            }]
+        });
+        const draft = useWorkoutDraft();
+
+        const created = await draft.createDraft('2026-02-11', source);
+
+        const copiedSets = created.muscleGroups[0]!.clusters[0]!.exercises[0]!.sets;
+        expect(copiedSets.map((set) => set.issue)).toEqual(['progress', undefined]);
+        expect('issue' in copiedSets[1]!).toBe(false);
+        expect(created).not.toHaveProperty('programAssignment');
+    });
 });
 
 describe('note, ripetizioni, peso e spunta di una serie', () => {
@@ -115,7 +144,7 @@ describe('note, ripetizioni, peso e spunta di una serie', () => {
         expect(set).toMatchObject({ repetitions: 8, weight: 22.5, completed: true });
     });
 
-    it('cicla il marcatore di problema di una serie fra assente, warning e critical', async () => {
+    it('cicla il marcatore di problema di una serie fra assente, warning, critical e progress', async () => {
         const seeded = await seedWorkout({
             muscleGroups: [{
                 id: 'group-petto',
@@ -138,6 +167,9 @@ describe('note, ripetizioni, peso e spunta di una serie', () => {
 
         draft.cycleSetIssue('group-petto', 'exercise-panca', 'set-1');
         expect(draft.workout.value?.muscleGroups[0]?.clusters[0]?.exercises[0]?.sets[0]?.issue).toBe('critical');
+
+        draft.cycleSetIssue('group-petto', 'exercise-panca', 'set-1');
+        expect(draft.workout.value?.muscleGroups[0]?.clusters[0]?.exercises[0]?.sets[0]?.issue).toBe('progress');
 
         draft.cycleSetIssue('group-petto', 'exercise-panca', 'set-1');
         await draft.flushPendingSave();

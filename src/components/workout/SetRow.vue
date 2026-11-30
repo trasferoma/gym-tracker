@@ -61,6 +61,9 @@ function describeIssue(issue: SetIssueLevel | undefined): string {
     if (issue === 'critical') {
         return `Serie ${props.index}: problema segnalato, livello critico`;
     }
+    if (issue === 'progress') {
+        return `Serie ${props.index}: si può aumentare il carico la prossima volta`;
+    }
     return `Serie ${props.index}: nessun problema segnalato`;
 }
 
@@ -74,13 +77,17 @@ function removeSet(): void {
     <button
       type="button"
       class="set-n"
-      :class="{ 'set-n--warning': set.issue === 'warning', 'set-n--critical': set.issue === 'critical' }"
+      :class="{
+        'set-n--warning': set.issue === 'warning',
+        'set-n--critical': set.issue === 'critical',
+        'set-n--progress': set.issue === 'progress'
+      }"
       :aria-label="describeIssue(set.issue)"
       @click="cycleIssue"
     >
       <AppIcon
         v-if="set.issue"
-        name="warn"
+        :name="set.issue === 'progress' ? 'progress' : 'warn'"
       />
       <template v-else>
         {{ index }}
@@ -171,6 +178,10 @@ function removeSet(): void {
 
 .set-n--critical {
     color: var(--danger);
+}
+
+.set-n--progress {
+    color: var(--ok);
 }
 
 .set-in {

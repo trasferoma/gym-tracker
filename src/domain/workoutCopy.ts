@@ -51,6 +51,7 @@ function copyExerciseSet(set: ExerciseSet): ExerciseSet {
         repetitions: set.repetitions,
         weight: set.weight,
         completed: false,
-        notes: ''
+        notes: '',
+        ...(set.issue === undefined ? {} : { issue: set.issue })
     };
 }

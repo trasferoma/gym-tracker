@@ -51,10 +51,10 @@ describe('copyWorkoutStructure', () => {
         expect(copy.muscleGroups[0]!.clusters[0]!.exercises[0]!.sets.every((set) => !set.completed)).toBe(true);
     });
 
-    it('non copia il marcatore di problema di una serie', () => {
+    it.each(['warning', 'critical', 'progress'] as const)('copia il marcatore "%s" di una serie', (issue) => {
         const source = buildSourceWorkout();
         const sourceExercise = source.muscleGroups[0]!.clusters[0]!.exercises[0]!;
-        const setWithIssue = { ...sourceExercise.sets[0]!, issue: 'critical' as const };
+        const setWithIssue = { ...sourceExercise.sets[0]!, issue };
         const exerciseWithIssue = { ...sourceExercise, sets: [setWithIssue] };
         const sourceWithIssue = {
             ...source,
@@ -66,7 +66,19 @@ describe('copyWorkoutStructure', () => {
 
         const copy = copyWorkoutStructure(sourceWithIssue, '2026-01-20');
 
-        expect(copy.muscleGroups[0]!.clusters[0]!.exercises[0]!.sets[0]).not.toHaveProperty('issue');
+        const copiedSet = copy.muscleGroups[0]!.clusters[0]!.exercises[0]!.sets[0]!;
+        expect(copiedSet.issue).toBe(issue);
+        expect(copiedSet.completed).toBe(false);
+        expect(copiedSet.notes).toBe('');
+    });
+
+    it('lascia assente la chiave issue sulle serie senza marcatore', () => {
+        const source = buildSourceWorkout();
+
+        const copy = copyWorkoutStructure(source, '2026-01-20');
+
+        const copiedSet = copy.muscleGroups[0]!.clusters[0]!.exercises[0]!.sets[0]!;
+        expect('issue' in copiedSet).toBe(false);
     });
 
     it('non copia l\'associazione a un programma', () => {

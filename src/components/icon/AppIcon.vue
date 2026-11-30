@@ -16,6 +16,7 @@ export type IconName =
     | 'pencil'
     | 'info'
     | 'warn'
+    | 'progress'
     | 'empty'
     | 'down_tray'
     | 'up_tray'
@@ -118,6 +119,10 @@ defineProps<{ name: IconName }>();
     <template v-else-if="name === 'warn'">
       <path d="M12 4.5l8.5 15h-17z" />
       <path d="M12 10v4M12 16.6v.2" />
+    </template>
+    <template v-else-if="name === 'progress'">
+      <path d="M12 4.5l8.5 15h-17z" />
+      <path d="M12 16.5v-6M9.5 13l2.5-2.5 2.5 2.5" />
     </template>
     <template v-else-if="name === 'empty'">
       <rect

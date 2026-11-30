@@ -306,8 +306,8 @@ function requireOptionalSetIssueLevel(value: unknown, label: string): SetIssueLe
     if (value === undefined) {
         return undefined;
     }
-    if (value !== 'warning' && value !== 'critical') {
-        fail(`${label} deve essere assente, "warning" o "critical".`);
+    if (value !== 'warning' && value !== 'critical' && value !== 'progress') {
+        fail(`${label} deve essere assente, "warning", "critical" o "progress".`);
     }
     return value;
 }
