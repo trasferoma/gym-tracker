@@ -40,9 +40,15 @@ export function describeWorkoutDeletion(workout: Workout): string {
     return `${dayLabel} - ${exercisesLabel}, ${setsLabel}. Operazione non reversibile.`;
 }
 
-export function describeAllDataLoss(workoutCount: number, exerciseCount: number, setCount: number): string {
+export function describeAllDataLoss(
+    workoutCount: number,
+    exerciseCount: number,
+    setCount: number,
+    programCount: number
+): string {
     const workoutsLabel = formatCount(workoutCount, 'allenamento', 'allenamenti');
     const exercisesLabel = formatCount(exerciseCount, 'esercizio', 'esercizi');
     const setsLabel = formatCount(setCount, 'serie', 'serie');
-    return `Perderai ${workoutsLabel}, ${exercisesLabel}, ${setsLabel}. Esporta un backup prima di continuare, se vuoi conservarli.`;
+    const programsLabel = formatCount(programCount, 'programma', 'programmi');
+    return `Perderai ${workoutsLabel}, ${exercisesLabel}, ${setsLabel}, ${programsLabel}. Esporta un backup prima di continuare, se vuoi conservarli.`;
 }

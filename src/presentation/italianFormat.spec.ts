@@ -43,20 +43,22 @@ describe('describeWorkoutDeletion', () => {
 });
 
 describe('describeAllDataLoss', () => {
-    it('quantifica allenamenti, esercizi e serie e suggerisce l\'esportazione', () => {
-        const description = describeAllDataLoss(3, 5, 12);
+    it('quantifica allenamenti, esercizi, serie e programmi e suggerisce l\'esportazione', () => {
+        const description = describeAllDataLoss(3, 5, 12, 2);
 
         expect(description).toContain('3 allenamenti');
         expect(description).toContain('5 esercizi');
         expect(description).toContain('12 serie');
+        expect(description).toContain('2 programmi');
         expect(description).toContain('Esporta un backup prima di continuare');
     });
 
     it('usa il singolare quando i conteggi sono uno', () => {
-        const description = describeAllDataLoss(1, 1, 1);
+        const description = describeAllDataLoss(1, 1, 1, 1);
 
         expect(description).toContain('1 allenamento');
         expect(description).toContain('1 esercizio');
         expect(description).toContain('1 serie');
+        expect(description).toContain('1 programma');
     });
 });

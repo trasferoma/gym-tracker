@@ -2,7 +2,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useStorageStatus } from './useStorageStatus';
 import { gymTrackerDatabase } from '@/persistence/gymTrackerDatabase';
+import { saveProgram } from '@/persistence/programRepository';
 import { saveWorkout } from '@/persistence/workoutRepository';
+import type { TrainingProgram } from '@/domain/trainingProgram';
 import { wrapExercisesInSingleClusters } from '@/domain/exerciseClusters';
 import { createDraftWorkout, createExercise, createExerciseSet, createMuscleGroupWorkout } from '@/domain/workoutFactory';
 
@@ -18,8 +20,19 @@ function stubStorageManager(persistResult: boolean): void {
 
 afterEach(async () => {
     await gymTrackerDatabase.workouts.clear();
+    await gymTrackerDatabase.programs.clear();
     vi.unstubAllGlobals();
 });
+
+function buildProgram(id: string): TrainingProgram {
+    return {
+        id,
+        name: `Programma ${id}`,
+        days: [],
+        createdAt: '2026-01-01T10:00:00.000Z',
+        updatedAt: '2026-01-01T10:00:00.000Z'
+    };
+}
 
 describe('refresh', () => {
     it('conta allenamenti, esercizi e serie su tutto lo storico', async () => {
@@ -34,6 +47,17 @@ describe('refresh', () => {
         await storageStatus.refresh();
 
         expect(storageStatus.totals.value).toEqual({ workouts: 2, exercises: 1, sets: 2 });
+    });
+
+    it('conta i programmi salvati, indipendentemente dagli allenamenti', async () => {
+        await saveProgram(buildProgram('p1'));
+        await saveProgram(buildProgram('p2'));
+        const storageStatus = useStorageStatus();
+
+        await storageStatus.refresh();
+
+        expect(storageStatus.programCount.value).toBe(2);
+        expect(storageStatus.totals.value.workouts).toBe(0);
     });
 
     it('legge lo stato dello storage persistente senza sollevare errori quando l API non è disponibile', async () => {

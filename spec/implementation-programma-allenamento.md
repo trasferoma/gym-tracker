@@ -1,7 +1,7 @@
 # IMPLEMENTATION — programma-allenamento
 
 **Specifica di riferimento:** `spec-programma-allenamento.md`  — nel resto del documento: «la SPEC».
-**Stato:** `IN_PROGRESS`  <!-- NOT_STARTED | IN_PROGRESS | BLOCKED | COMPLETED -->
+**Stato:** `COMPLETED`  <!-- NOT_STARTED | IN_PROGRESS | BLOCKED | COMPLETED -->
 
 Documento di lavoro: la SPEC (il "cosa") resta stabile; qui vivono stato, piano, decisioni e problemi (il "come").
 
@@ -62,9 +62,9 @@ Documento di lavoro: la SPEC (il "cosa") resta stabile; qui vivono stato, piano,
 **Dipende da:** contratto C1
 **File toccati:** `src/domain/trainingProgramStructure.ts` (nuovo), `src/domain/trainingProgramStructure.spec.ts` (nuovo), `src/presentation/programLabels.ts` (nuovo), `src/presentation/programLabels.spec.ts` (nuovo)
 **Ramo:** `ramo-c`
-- [ ] Le funzioni di C3; i nomi si confrontano dopo trim ignorando solo le maiuscole (`localeCompare` con locale `it` e `sensitivity: 'accent'`: «Gambà» e «Gamba» restano diversi), si salvano dopo trim. In rinomina (`renameTrainingProgram`, `renameProgramDay`) il controllo dei duplicati esclude per `id` l'elemento rinominato.
-- [ ] Etichette di C3 (`formatProgramDayLabel`, testi delle conferme di eliminazione con `formatCount`).
-- [ ] Test: criteri 1 e 2 della SPEC, compresi il caso degli accenti e la rinomina che cambia solo le maiuscole («prova» → «Prova», sia per il programma sia per la giornata con `renameProgramDay`); etichette.
+- [x] Le funzioni di C3; i nomi si confrontano dopo trim ignorando solo le maiuscole (`localeCompare` con locale `it` e `sensitivity: 'accent'`: «Gambà» e «Gamba» restano diversi), si salvano dopo trim. In rinomina (`renameTrainingProgram`, `renameProgramDay`) il controllo dei duplicati esclude per `id` l'elemento rinominato.
+- [x] Etichette di C3 (`formatProgramDayLabel`, testi delle conferme di eliminazione con `formatCount`).
+- [x] Test: criteri 1 e 2 della SPEC, compresi il caso degli accenti e la rinomina che cambia solo le maiuscole («prova» → «Prova», sia per il programma sia per la giornata con `renameProgramDay`); etichette.
 
 **Fase 5 — Schema Dexie 3 e archivio dei programmi**
 **Annuncio:** `Fase 5 delegata: tabella dei programmi nello schema 3, eliminazione di programma e giornata con dissociazione in transazione, scrittura congiunta di programmi e allenamenti`
@@ -72,9 +72,9 @@ Documento di lavoro: la SPEC (il "cosa") resta stabile; qui vivono stato, piano,
 **Dipende da:** contratto C1 · `Fase 3 · implementazione · withoutProgramAssignment, isAssignedToProgram, isAssignedToProgramDay` (i test di dissociazione girano sulle funzioni reali)
 **File toccati:** `src/persistence/gymTrackerDatabase.ts`, `src/persistence/gymTrackerDatabase.spec.ts`, `src/persistence/programRepository.ts` (nuovo), `src/persistence/programRepository.spec.ts` (nuovo), `src/persistence/workoutRepository.ts`, `src/persistence/workoutRepository.spec.ts`
 **Ramo:** `ramo-a`
-- [ ] `gymTrackerDatabase.ts`: `programs!: Table<TrainingProgram, string>`; `version(3).stores({ workouts: WORKOUT_INDEXES, appMeta: 'key', programs: 'id' })` sotto le versioni 1 e 2, che restano; nessun `upgrade`.
-- [ ] `programRepository.ts` e le modifiche a `workoutRepository.ts` secondo C4; `saveWorkouts` e `replaceAllWorkouts` sostituite da `saveTrainingData` e `replaceAllTrainingData` (unico chiamante `backupImportService.ts`, adattato in Fase 7); `resetAllLocalData` svuota anche `programs`.
-- [ ] Test: criterio 13 (database grezzo in versione 2 riaperto in 3); criteri 5 e 6 sul repository, compreso il fallimento a metà con `vi.spyOn(...).mockRejectedValueOnce` come in `workoutRepository.spec.ts`; criterio 16 parte azzeramento e sostituzione transazionale (anche con allenamenti associati: `programAssignment` conservato). `afterEach` svuota anche `programs`.
+- [x] `gymTrackerDatabase.ts`: `programs!: Table<TrainingProgram, string>`; `version(3).stores({ workouts: WORKOUT_INDEXES, appMeta: 'key', programs: 'id' })` sotto le versioni 1 e 2, che restano; nessun `upgrade`.
+- [x] `programRepository.ts` e le modifiche a `workoutRepository.ts` secondo C4; `saveWorkouts` e `replaceAllWorkouts` sostituite da `saveTrainingData` e `replaceAllTrainingData` (unico chiamante `backupImportService.ts`, adattato in Fase 7); `resetAllLocalData` svuota anche `programs`.
+- [x] Test: criterio 13 (database grezzo in versione 2 riaperto in 3); criteri 5 e 6 sul repository, compreso il fallimento a metà con `vi.spyOn(...).mockRejectedValueOnce` come in `workoutRepository.spec.ts`; criterio 16 parte azzeramento e sostituzione transazionale (anche con allenamenti associati: `programAssignment` conservato). `afterEach` svuota anche `programs`.
 
 **Fase 6 — Formato di backup 3: export, validazione e piano d'unione**
 **Annuncio:** `Fase 6 delegata: backup in formato 3 con i programmi, validazione dei riferimenti con conservazione delle associazioni e unione dei programmi per documento intero`
@@ -82,13 +82,13 @@ Documento di lavoro: la SPEC (il "cosa") resta stabile; qui vivono stato, piano,
 **Dipende da:** contratto C1 · `Fase 3 · implementazione · dropDanglingProgramAssignments` (i test del piano d'unione la usano reale)
 **File toccati:** `src/backup/backupFormat.ts`, `src/backup/backupExport.ts`, `src/backup/backupExport.spec.ts`, `src/backup/backupValidation.ts`, `src/backup/backupValidation.spec.ts`, `src/backup/backupImportPlan.ts`, `src/backup/backupImportPlan.spec.ts`
 **Ramo:** `ramo-b`
-- [ ] `backupFormat.ts`: `BACKUP_FORMAT_VERSION = 3 as const`, `BackupContent`, `BackupFile` (C5).
-- [ ] `backupExport.ts`: `buildBackupFile(content, exportedAt)`.
-- [ ] `backupValidation.ts`: `parseTrainingProgram`, `parseProgramDay`, `requireOptionalProgramAssignment`, unicità degli id (nessun controllo di unicità sui nomi: decisione 4 e criterio 16b della SPEC), poi controllo dei riferimenti degli allenamenti contro i programmi già letti; messaggi nello stile esistente. **`parseWorkout` restituisce `programAssignment` quando presente e omette la chiave quando assente**, con lo stesso schema di `parseExerciseSet` (righe 114–116): mai la chiave con valore `undefined`. `requireExactFormatVersion` invariata.
-- [ ] `backupImportPlan.ts`: `planImport(fileContent, localContent)` secondo C5.
-- [ ] Fixture: versioni valide 2 → 3 nei file di questa fase; «versione ignota» `backupValidation.spec.ts:79` da 1 a 2, con attesa sul messaggio «attesa 3, trovata 2».
-- [ ] Test «senza il campo workouts» (`backupValidation.spec.ts:89-97`): passa a `{ formatVersion: 3, exportedAt, programs: [] }`, così il primo errore resta su `workouts` e non su `programs`, letto prima secondo l'ordine di C5; `programs` mancante ha un test proprio con attesa sul motivo che contiene `programs`.
-- [ ] Test: criteri 14, 15 (parte validazione), **15b** (andata e ritorno `validateBackupFile(buildBackupFile(content, now))` in `backupValidation.spec.ts`: `programAssignment` identico sugli associati, chiave assente sul non associato), 16 (parte unione e riferimenti pendenti), 16b (in `backupValidation.spec.ts` file con due programmi «Prova» e con due giornate omonime valido; in `backupImportPlan.spec.ts` unione di un «Prova» del file con `id` diverso dal «Prova» locale → due programmi distinti, ciascuno con le sue giornate e associazioni). Girano `src/backup/backupExport.spec.ts`, `backupValidation.spec.ts`, `backupImportPlan.spec.ts`; typecheck rosso atteso (finestra rossa).
+- [x] `backupFormat.ts`: `BACKUP_FORMAT_VERSION = 3 as const`, `BackupContent`, `BackupFile` (C5).
+- [x] `backupExport.ts`: `buildBackupFile(content, exportedAt)`.
+- [x] `backupValidation.ts`: `parseTrainingProgram`, `parseProgramDay`, `requireOptionalProgramAssignment`, unicità degli id (nessun controllo di unicità sui nomi: decisione 4 e criterio 16b della SPEC), poi controllo dei riferimenti degli allenamenti contro i programmi già letti; messaggi nello stile esistente. **`parseWorkout` restituisce `programAssignment` quando presente e omette la chiave quando assente**, con lo stesso schema di `parseExerciseSet` (righe 114–116): mai la chiave con valore `undefined`. `requireExactFormatVersion` invariata.
+- [x] `backupImportPlan.ts`: `planImport(fileContent, localContent)` secondo C5.
+- [x] Fixture: versioni valide 2 → 3 nei file di questa fase; «versione ignota» `backupValidation.spec.ts:79` da 1 a 2, con attesa sul messaggio «attesa 3, trovata 2».
+- [x] Test «senza il campo workouts» (`backupValidation.spec.ts:89-97`): passa a `{ formatVersion: 3, exportedAt, programs: [] }`, così il primo errore resta su `workouts` e non su `programs`, letto prima secondo l'ordine di C5; `programs` mancante ha un test proprio con attesa sul motivo che contiene `programs`.
+- [x] Test: criteri 14, 15 (parte validazione), **15b** (andata e ritorno `validateBackupFile(buildBackupFile(content, now))` in `backupValidation.spec.ts`: `programAssignment` identico sugli associati, chiave assente sul non associato), 16 (parte unione e riferimenti pendenti), 16b (in `backupValidation.spec.ts` file con due programmi «Prova» e con due giornate omonime valido; in `backupImportPlan.spec.ts` unione di un «Prova» del file con `id` diverso dal «Prova» locale → due programmi distinti, ciascuno con le sue giornate e associazioni). Girano `src/backup/backupExport.spec.ts`, `backupValidation.spec.ts`, `backupImportPlan.spec.ts`; typecheck rosso atteso (finestra rossa).
 
 **Fase 7 — Import su due tabelle, azzeramento e riepilogo con i programmi**
 **Annuncio:** `Fase 7 delegata: applicazione di unione e sostituzione su programmi e allenamenti con le associazioni, export con i programmi e riepilogo dell'import, poi primo gate verde`
@@ -96,12 +96,12 @@ Documento di lavoro: la SPEC (il "cosa") resta stabile; qui vivono stato, piano,
 **Dipende da:** `Fase 5 · implementazione · listAllPrograms, saveTrainingData, replaceAllTrainingData, resetAllLocalData` · `Fase 6 · implementazione · validateBackupFile, planImport, buildBackupFile`
 **File toccati:** `src/backup/backupImportService.ts`, `src/backup/backupImportService.spec.ts`, `src/composables/useBackup.ts`, `src/composables/useBackup.spec.ts`, `src/components/backup/ImportSummaryCard.vue`, `src/components/backup/ImportSummaryCard.spec.ts`
 **Ramo:** `principale`
-- [ ] `backupImportService.ts`: `applyMergeImport(plan)` → `saveTrainingData(plan.mergedPrograms, plan.mergedWorkouts)`; `applyReplaceImport(content)` → `replaceAllTrainingData`.
-- [ ] `useBackup.ts`: export con `listAllPrograms` e `listAllWorkouts`; `prepareImport` costruisce il contenuto locale con entrambi; `PendingImport` tiene il contenuto del file.
-- [ ] `ImportSummaryCard.vue`: riga «N programmi nel file» con `formatCount`.
-- [ ] Fixture: versioni valide 2 → 3 in `useBackup.spec.ts` (righe 36, 69, 79, 93, 112) con `programs: []` o programmi di prova; «versione ignota» 1 → 2 in `useBackup.spec.ts:59` e `backupImportService.spec.ts:58`.
-- [ ] Test: criteri 15 (database identico dopo il rifiuto) e 16 in `useBackup.spec.ts`, partendo dal JSON del file: dopo `confirmMerge` e dopo `confirmReplace` con un file in formato 3 con programma «Prova» e allenamenti associati, `listAllWorkouts` restituisce `programAssignment` identico al file e `listAllPrograms` il programma; riepilogo con i programmi; azzeramento.
-- [ ] **Primo gate verde**: typecheck, lint, suite completa e build.
+- [x] `backupImportService.ts`: `applyMergeImport(plan)` → `saveTrainingData(plan.mergedPrograms, plan.mergedWorkouts)`; `applyReplaceImport(content)` → `replaceAllTrainingData`.
+- [x] `useBackup.ts`: export con `listAllPrograms` e `listAllWorkouts`; `prepareImport` costruisce il contenuto locale con entrambi; `PendingImport` tiene il contenuto del file.
+- [x] `ImportSummaryCard.vue`: riga «N programmi nel file» con `formatCount`.
+- [x] Fixture: versioni valide 2 → 3 in `useBackup.spec.ts` (righe 36, 69, 79, 93, 112) con `programs: []` o programmi di prova; «versione ignota» 1 → 2 in `useBackup.spec.ts:59` e `backupImportService.spec.ts:58`.
+- [x] Test: criteri 15 (database identico dopo il rifiuto) e 16 in `useBackup.spec.ts`, partendo dal JSON del file: dopo `confirmMerge` e dopo `confirmReplace` con un file in formato 3 con programma «Prova» e allenamenti associati, `listAllWorkouts` restituisce `programAssignment` identico al file e `listAllPrograms` il programma; riepilogo con i programmi; azzeramento.
+- [x] **Primo gate verde**: typecheck, lint, suite completa e build.
 
 **Fase 8 — Associazione e creazione da programma nella bozza**
 **Annuncio:** `Fase 8 delegata: associare, cambiare e togliere programma e giornata dalla bozza con autosave, e creare la bozza da una giornata del programma`
@@ -109,8 +109,8 @@ Documento di lavoro: la SPEC (il "cosa") resta stabile; qui vivono stato, piano,
 **Dipende da:** contratto C1 · contratto C2 · `Fase 3 · implementazione · assignWorkoutToProgramDay, withoutProgramAssignment, createWorkoutFromProgramDay` (i test del composable girano sul dominio reale)
 **File toccati:** `src/composables/useWorkoutDraft.ts`, `src/composables/useWorkoutDraft.spec.ts`
 **Ramo:** `ramo-c`
-- [ ] I tre metodi di C7, con gli altri di `UseWorkoutDraft`.
-- [ ] Test: criterio 4; criterio 10 a livello composable (`createDraftFromProgramDay` legge gli allenamenti salvati, salva la bozza e la carica).
+- [x] I tre metodi di C7, con gli altri di `UseWorkoutDraft`.
+- [x] Test: criterio 4; criterio 10 a livello composable (`createDraftFromProgramDay` legge gli allenamenti salvati, salva la bozza e la carica).
 
 **Fase 9 — Gestione dei programmi nel composable**
 **Annuncio:** `Fase 9 delegata: elenco, creazione, rinomina ed eliminazione di programmi e giornate con motivo di rifiuto e salvataggio immediato`
@@ -118,8 +118,8 @@ Documento di lavoro: la SPEC (il "cosa") resta stabile; qui vivono stato, piano,
 **Dipende da:** contratto C6 · `Fase 4 · implementazione · funzioni di trainingProgramStructure.ts` · `Fase 5 · implementazione · programRepository.ts` (test su `fake-indexeddb`)
 **File toccati:** `src/composables/useTrainingPrograms.ts`, `src/composables/useTrainingPrograms.spec.ts` (nuovo)
 **Ramo:** `principale`
-- [ ] `useTrainingPrograms()` che realizza C6: ogni modifica accettata aggiorna `updatedAt`, salva subito e ricarica l'elenco **prima** di risolvere la promessa; ogni rifiuto imposta `rejectionReason`. `deleteDay` applica `removeProgramDay`, aggiorna `updatedAt` e passa il programma risultante a `removeProgramDayKeepingWorkouts`.
-- [ ] Test: criteri 1 e 2 a livello composable (rifiuto senza scrittura), 5 e 6 (eliminazione da composable), 7 (rinomina: nessun allenamento modificato in archivio), 17b parte composable (a promessa di `addDay` risolta, `programs.value` contiene il programma con la giornata restituita).
+- [x] `useTrainingPrograms()` che realizza C6: ogni modifica accettata aggiorna `updatedAt`, salva subito e ricarica l'elenco **prima** di risolvere la promessa; ogni rifiuto imposta `rejectionReason`. `deleteDay` applica `removeProgramDay`, aggiorna `updatedAt` e passa il programma risultante a `removeProgramDayKeepingWorkouts`.
+- [x] Test: criteri 1 e 2 a livello composable (rifiuto senza scrittura), 5 e 6 (eliminazione da composable), 7 (rinomina: nessun allenamento modificato in archivio), 17b parte composable (a promessa di `addDay` risolta, `programs.value` contiene il programma con la giornata restituita).
 
 **Fase 10 — Schermate Programmi: elenco e dettaglio con le giornate**
 **Annuncio:** `Fase 10 delegata: voce Programmi nella barra, elenco dei programmi, dettaglio con giornate, contatori e conferme di eliminazione`
@@ -127,11 +127,11 @@ Documento di lavoro: la SPEC (il "cosa") resta stabile; qui vivono stato, piano,
 **Dipende da:** `Fase 9 · implementazione · useTrainingPrograms()` (C6 ha come forma eseguibile solo l'interfaccia: la funzione nasce in Fase 9) · `Fase 3 · implementazione · countWorkoutsByProgramDay` · `Fase 4 · implementazione · formatProgramDayLabel, describeProgramDeletion, describeProgramDayDeletion` (la fase cabla le schermate e si verifica su `npm run dev`)
 **File toccati:** `src/router/index.ts`, `src/components/shell/AppTabBar.vue`, `src/components/icon/AppIcon.vue`, `src/views/ProgramListView.vue` (nuovo), `src/views/ProgramDetailView.vue` (nuovo)
 **Ramo:** `principale`
-- [ ] `router/index.ts`: `PrimaryRouteName` con `programs`; rotte `/programmi` (`programs`) e `/programmi/:id` (`program`, `props: true`); `program` è secondaria e memorizza la provenienza come `new` e `workout`.
-- [ ] `AppTabBar.vue`: quattro voci (Home · Allenamenti · Programmi · Dati), griglia a 4 colonne. `AppIcon.vue`: nuova icona `clipboard` SVG inline.
-- [ ] `ProgramListView.vue`: elenco ordinato, numero di giornate, stato vuoto con `EmptyState`, creazione con campo nome nello stile di `ExercisePicker`, motivo di rifiuto con `InfoBanner`.
-- [ ] `ProgramDetailView.vue`: rinomina, giornate con contatore da `countWorkoutsByProgramDay(history.allWorkouts, program)`, aggiunta, rinomina ed eliminazione di giornata, eliminazione del programma; conferme con `ConfirmDialog` e testi di C3; dopo l'eliminazione del programma torna all'elenco.
-- [ ] Criterio 18 (parte anagrafica) verificato a occhio su `npm run dev`.
+- [x] `router/index.ts`: `PrimaryRouteName` con `programs`; rotte `/programmi` (`programs`) e `/programmi/:id` (`program`, `props: true`); `program` è secondaria e memorizza la provenienza come `new` e `workout`.
+- [x] `AppTabBar.vue`: quattro voci (Home · Allenamenti · Programmi · Dati), griglia a 4 colonne. `AppIcon.vue`: nuova icona `clipboard` SVG inline.
+- [x] `ProgramListView.vue`: elenco ordinato, numero di giornate, stato vuoto con `EmptyState`, creazione con campo nome nello stile di `ExercisePicker`, motivo di rifiuto con `InfoBanner`.
+- [x] `ProgramDetailView.vue`: rinomina, giornate con contatore da `countWorkoutsByProgramDay(history.allWorkouts, program)`, aggiunta, rinomina ed eliminazione di giornata, eliminazione del programma; conferme con `ConfirmDialog` e testi di C3; dopo l'eliminazione del programma torna all'elenco.
+- [x] Criterio 18 (parte anagrafica) verificato a occhio su `npm run dev`.
 
 **Fase 11 — Associazione dal dettaglio dell'allenamento**
 **Annuncio:** `Fase 11 delegata: scheda Programma nel dettaglio dell'allenamento con scelta della giornata, giornata nuova al volo associata con il programma aggiornato, e rimozione`
@@ -139,9 +139,9 @@ Documento di lavoro: la SPEC (il "cosa") resta stabile; qui vivono stato, piano,
 **Dipende da:** `Fase 8 · implementazione · assignToProgramDay, clearProgramAssignment` · `Fase 9 · implementazione · useTrainingPrograms(), addDay con programs.value già aggiornato alla risoluzione` · `Fase 3 · implementazione · resolveProgramAssignment` · `Fase 4 · implementazione · formatProgramDayLabel` · `Fase 10 · implementazione · rotta programs` (rimando a Programmi quando non esistono programmi)
 **File toccati:** `src/components/program/ProgramAssignmentCard.vue` (nuovo), `src/components/program/ProgramAssignmentCard.spec.ts` (nuovo), `src/views/WorkoutDetailView.vue`
 **Ramo:** `principale`
-- [ ] `ProgramAssignmentCard.vue` presentazionale: prop `programs`, `assignment` risolta; emette `assign(programId, dayId)`, `create-day(programId, name)`, `clear`. Stati: non associato (pulsante «Associa a un programma»), associato («Prova · Giorno A», «Cambia», «Rimuovi»), selezione (programma, giornate, «Nuova giornata»), nessun programma (rimando a Programmi).
-- [ ] `WorkoutDetailView.vue`: carica `useTrainingPrograms().reload()` insieme a bozza e storico; su `assign` cerca il programma per id in `programs.value` e chiama `draft.assignToProgramDay`; su `create-day` chiama `addDay` e, se restituisce la giornata, **rilegge il programma per id da `programs.value`** (già ricaricato da C6) e passa quello a `draft.assignToProgramDay` — mai il programma ricevuto prima della creazione, che non contiene la giornata nuova; se `addDay` restituisce `undefined` mostra `rejectionReason` e non associa.
-- [ ] Test: criterio 17 in `jsdom`. Il criterio 17b è coperto in Fasi 3 e 9; la sequenza nella vista si controlla in verifica e a mano (giornata creata al volo → allenamento associato, nessun errore in console).
+- [x] `ProgramAssignmentCard.vue` presentazionale: prop `programs`, `assignment` risolta; emette `assign(programId, dayId)`, `create-day(programId, name)`, `clear`. Stati: non associato (pulsante «Associa a un programma»), associato («Prova · Giorno A», «Cambia», «Rimuovi»), selezione (programma, giornate, «Nuova giornata»), nessun programma (rimando a Programmi).
+- [x] `WorkoutDetailView.vue`: carica `useTrainingPrograms().reload()` insieme a bozza e storico; su `assign` cerca il programma per id in `programs.value` e chiama `draft.assignToProgramDay`; su `create-day` chiama `addDay` e, se restituisce la giornata, **rilegge il programma per id da `programs.value`** (già ricaricato da C6) e passa quello a `draft.assignToProgramDay` — mai il programma ricevuto prima della creazione, che non contiene la giornata nuova; se `addDay` restituisce `undefined` mostra `rejectionReason` e non associa.
+- [x] Test: criterio 17 in `jsdom`. Il criterio 17b è coperto in Fasi 3 e 9; la sequenza nella vista si controlla in verifica e a mano (giornata creata al volo → allenamento associato, nessun errore in console).
 
 **Fase 12 — Nuovo allenamento da una giornata del programma**
 **Annuncio:** `Fase 12 delegata: sezione Parti da un programma in Nuovo allenamento con anteprima della base o avviso e creazione della bozza associata`
@@ -149,39 +149,39 @@ Documento di lavoro: la SPEC (il "cosa") resta stabile; qui vivono stato, piano,
 **Dipende da:** `Fase 8 · implementazione · createDraftFromProgramDay` · `Fase 9 · implementazione · useTrainingPrograms()` · `Fase 3 · implementazione · findLatestCompletedWorkoutOfDay` · `Fase 4 · implementazione · formatProgramDayLabel` · `Fase 10 · implementazione · schermate Programmi` (la prova a mano del criterio 18 e dello scenario 11 richiede programmi e giornate creati dall'interfaccia)
 **File toccati:** `src/views/NewWorkoutView.vue`
 **Ramo:** `principale`
-- [ ] La scelta diventa un'unione discriminata (`zero` · `copy` con id · `programDay` con programma e giornata), al posto di `copyFromId`.
-- [ ] Sezione «Parti da un programma», visibile se esiste almeno una giornata: una voce `.pick` per giornata con `formatProgramDayLabel` e, sotto, la data della base o «Nessun allenamento completato».
-- [ ] Creazione: per `programDay` chiama `draft.createDraftFromProgramDay`; avviso sotto la scelta quando la giornata non ha base. Origini `zero` e `copy` invariate.
-- [ ] Criterio 18 (parte nuovo allenamento) e scenario del criterio 11 provati a mano su `npm run dev`.
+- [x] La scelta diventa un'unione discriminata (`zero` · `copy` con id · `programDay` con programma e giornata), al posto di `copyFromId`.
+- [x] Sezione «Parti da un programma», visibile se esiste almeno una giornata: una voce `.pick` per giornata con `formatProgramDayLabel` e, sotto, la data della base o «Nessun allenamento completato».
+- [x] Creazione: per `programDay` chiama `draft.createDraftFromProgramDay`; avviso sotto la scelta quando la giornata non ha base. Origini `zero` e `copy` invariate.
+- [x] Criterio 18 (parte nuovo allenamento) e scenario del criterio 11 provati a mano su `npm run dev`.
 
 **Fase 13 — File di esempio nel formato 3**
 **Annuncio:** `Fase 13 in corso: trasformazione di gym-tracker-backup-esempio.json dal formato 2 al formato 3 con un programma d'esempio, validata dall'app`
 **Dipende da:** `Fase 6 · implementazione · validateBackupFile` · `Fase 1 · file · c:\build\git\gym-tracker-appoggio\programma-allenamento\backup-esempio-formato2.json`
 **File toccati:** `gym-tracker-backup-esempio.json` in radice (gitignorato, fuori da `src/`); lo script vive solo nella scratchpad
 **Ramo:** `principale`
-- [ ] Controllare che la copia di sicurezza della Fase 1 esista; se manca, farla adesso dal file in radice prima di toccarlo.
-- [ ] Script usa-e-getta **nuovo** in TypeScript nella scratchpad della sessione (non esiste uno script precedente da riprendere), eseguito con Node 22: `npx vite-node --root c:\build\git\gym-tracker` seguito dal percorso dello script. Importa `validateBackupFile` da `@/backup/backupValidation` e `generateId` da `@/domain/identity`. Se `vite-node` rifiuta il file fuori dalla radice (è già successo nel compito precedente): copia temporanea nella radice con estensione `.tmp.ts`, esecuzione, cancellazione immediata verificata con `git status`; annotare in *Decisioni*.
-- [ ] Trasformazione mirata, secondo la decisione 14: legge il file in formato 2; aggiunge `programs` con il programma «Esempio» e due giornate (nomi scelti in base ai gruppi più frequenti del file, es. «Giorno A — Petto e tricipiti», «Giorno B — Gambe»); imposta `programAssignment` sugli allenamenti coerenti con ciascuna giornata, sia completati sia bozze; lascia intatto ogni altro campo; porta `formatVersion` a 3 e `exportedAt` all'istante corrente; chiama `validateBackupFile` e **non scrive** se `valid` è `false`, stampando il motivo; altrimenti sovrascrive il file in radice con `JSON.stringify(…, null, 2)` come l'export.- [ ] Conteggi del file nuovo (allenamenti, programmi, giornate, allenamenti associati per giornata) annotati nel registro per `CLAUDE.md`.
-- [ ] Copia dello script nella cartella di appoggio, utile se il file andrà rifatto; `git status` pulito: nessuno script né copia nel repository, il file di esempio resta ignorato.
+- [x] Controllare che la copia di sicurezza della Fase 1 esista; se manca, farla adesso dal file in radice prima di toccarlo.
+- [x] Script usa-e-getta **nuovo** in TypeScript nella scratchpad della sessione (non esiste uno script precedente da riprendere), eseguito con Node 22: `npx vite-node --root c:\build\git\gym-tracker` seguito dal percorso dello script. Importa `validateBackupFile` da `@/backup/backupValidation` e `generateId` da `@/domain/identity`. Se `vite-node` rifiuta il file fuori dalla radice (è già successo nel compito precedente): copia temporanea nella radice con estensione `.tmp.ts`, esecuzione, cancellazione immediata verificata con `git status`; annotare in *Decisioni*.
+- [x] Trasformazione mirata, secondo la decisione 14: legge il file in formato 2; aggiunge `programs` con il programma «Esempio» e due giornate (nomi scelti in base ai gruppi più frequenti del file, es. «Giorno A — Petto e tricipiti», «Giorno B — Gambe»); imposta `programAssignment` sugli allenamenti coerenti con ciascuna giornata, sia completati sia bozze; lascia intatto ogni altro campo; porta `formatVersion` a 3 e `exportedAt` all'istante corrente; chiama `validateBackupFile` e **non scrive** se `valid` è `false`, stampando il motivo; altrimenti sovrascrive il file in radice con `JSON.stringify(…, null, 2)` come l'export.- [x] Conteggi del file nuovo (allenamenti, programmi, giornate, allenamenti associati per giornata) annotati nel registro per `CLAUDE.md`.
+- [x] Copia dello script nella cartella di appoggio, utile se il file andrà rifatto; `git status` pulito: nessuno script né copia nel repository, il file di esempio resta ignorato.
 
 **Fase 14 — Documentazione del programma di allenamento**
 **Annuncio:** `Fase 14 in corso: CLAUDE.md, README e spec originaria aggiornati a programmi, schema 3 e formato di backup 3`
 **Dipende da:** `Fasi 2–13 · implementazione · comportamento finale da descrivere`
 **File toccati:** `CLAUDE.md`, `README.md`, `spec/spec-gym-tracker.md`
 **Ramo:** `principale`
-- [ ] `CLAUDE.md`: modello dei dati (tabella `programs`, `programAssignment`), schema Dexie 3, formato 3 con la 2 rifiutata, rotte e barra a quattro voci, file di esempio con i conteggi della Fase 13 e la frase sullo script di conversione resa vera (oggi cita `c:\build\git\gym-tracker-lavoro\scripts\regenerateBackupExample.ts`, che non esiste), percorso delle spec in `spec/` del repository, numero di test.
-- [ ] `README.md`: entità, rotte, versione del formato.
-- [ ] `spec/spec-gym-tracker.md`: navigazione a quattro voci, modello e backup con rimando datato a questa SPEC.
-- [ ] Memoria di progetto sulla «strada A»: annotare la versione scelta (decisione 13: programmi alla 3, strada A alla 4) e che la cartella di lavoro ora è `spec/` nel repository.
+- [x] `CLAUDE.md`: modello dei dati (tabella `programs`, `programAssignment`), schema Dexie 3, formato 3 con la 2 rifiutata, rotte e barra a quattro voci, file di esempio con i conteggi della Fase 13 e la frase sullo script di conversione resa vera (oggi cita `c:\build\git\gym-tracker-lavoro\scripts\regenerateBackupExample.ts`, che non esiste), percorso delle spec in `spec/` del repository, numero di test.
+- [x] `README.md`: entità, rotte, versione del formato.
+- [x] `spec/spec-gym-tracker.md`: navigazione a quattro voci, modello e backup con rimando datato a questa SPEC.
+- [x] Memoria di progetto sulla «strada A»: annotare la versione scelta (decisione 13: programmi alla 3, strada A alla 4) e che la cartella di lavoro ora è `spec/` nel repository.
 
 **Fase 15 — Verifica complessiva del programma di allenamento**
 **Annuncio:** `Fase 15 in corso: verifica di dominio, archivio, backup e schermate del programma rispetto alla SPEC, con prova della migrazione reale in browser`
 **Ramo:** `principale`
-- [ ] Revisione funzionale con `spec-adversarial-reviewer` sull'intero compito (più fasi, migrazione e regole di unione: difetti costosi da scoprire sul telefono).
-- [ ] Gate: typecheck, lint, test, build verdi; criteri 18–20; `Dexie` importato solo in `persistence/`; nessun colore fuori dai token; `grep -n 'formatVersion: 2'` su `src/` trova solo i test di versione ignota.
-- [ ] A mano su `npm run dev`: scenario del criterio 11 con date scelte nel campo data; giornata creata al volo dalla scheda di associazione (criterio 17b, parte vista); esporta, poi «Sostituisci tutto» con lo stesso file: associazioni e contatori invariati.
-- [ ] Prova della migrazione reale: servire la build `dist-v1.0.009` della Fase 1 con `npx vite preview --outDir c:\build\git\gym-tracker-appoggio\programma-allenamento\dist-v1.0.009`, importare `backup-esempio-formato2.json` da Dati → Unisci; fermare, servire la build nuova (`npm run build`, `npm run preview`) sulla **stessa porta e origin**, accettare «Nuova versione disponibile»: allenamenti identici, tabella `programs` presente e vuota, nessun errore in console. Se fallisce: **non pubblicare**, stato `BLOCKED`.
-- [ ] Aggiornare *Decisioni/Deviazioni*.
+- [x] Revisione funzionale con `spec-adversarial-reviewer` sull'intero compito (più fasi, migrazione e regole di unione: difetti costosi da scoprire sul telefono).
+- [x] Gate: typecheck, lint, test, build verdi; criteri 18–20; `Dexie` importato solo in `persistence/`; nessun colore fuori dai token; `grep -n 'formatVersion: 2'` su `src/` trova solo i test di versione ignota.
+- [x] A mano su `npm run dev`: scenario del criterio 11 con date scelte nel campo data; giornata creata al volo dalla scheda di associazione (criterio 17b, parte vista); esporta, poi «Sostituisci tutto» con lo stesso file: associazioni e contatori invariati.
+- [x] Prova della migrazione reale: servire la build `dist-v1.0.009` della Fase 1 con `npx vite preview --outDir c:\build\git\gym-tracker-appoggio\programma-allenamento\dist-v1.0.009`, importare `backup-esempio-formato2.json` da Dati → Unisci; fermare, servire la build nuova (`npm run build`, `npm run preview`) sulla **stessa porta e origin**, accettare «Nuova versione disponibile»: allenamenti identici, tabella `programs` presente e vuota, nessun errore in console. Se fallisce: **non pubblicare**, stato `BLOCKED`.
+- [x] Aggiornare *Decisioni/Deviazioni*.
 
 **Fase 16 — Pubblicazione del programma di allenamento**
 **Annuncio:** `Fase 16 in corso: promemoria del backup prima dell'aggiornamento, incremento di APP_VERSION, build e deploy in produzione`
@@ -189,10 +189,10 @@ Documento di lavoro: la SPEC (il "cosa") resta stabile; qui vivono stato, piano,
 **Dipende da:** `Fase 15 · implementazione · verifica complessiva conclusa senza blocchi`
 **File toccati:** `src/appVersion.ts`
 **Ramo:** `principale`
-- [ ] Ricordare all'utente di **esportare un backup dal telefono prima di aggiornare**, con il limite dichiarato: quel file è in formato 2 e la nuova versione **lo rifiuta**; è una copia leggibile, non un ripristino dall'app.
-- [ ] `src/appVersion.ts`: `v1.0.009` → `v1.0.010`.
-- [ ] Node 22 attivo, `npm run build`, `npx wrangler pages deploy dist --project-name gym-tracker --branch production --commit-dirty=true`; controllo `Environment = Production` e bundle servito coincidente con `dist/index.html` (procedura in `CLAUDE.md`, da riportare a schermo con la versione e l'esito del controllo).
-- [ ] Chiedere all'utente il commit; portare lo stato a `COMPLETED`.
+- [x] Ricordare all'utente di **esportare un backup dal telefono prima di aggiornare**, con il limite dichiarato: quel file è in formato 2 e la nuova versione **lo rifiuta**; è una copia leggibile, non un ripristino dall'app.
+- [x] `src/appVersion.ts`: `v1.0.009` → `v1.0.010`.
+- [x] Node 22 attivo, `npm run build`, `npx wrangler pages deploy dist --project-name gym-tracker --branch production --commit-dirty=true`; controllo `Environment = Production` e bundle servito coincidente con `dist/index.html` (procedura in `CLAUDE.md`, da riportare a schermo con la versione e l'esito del controllo).
+- [x] Chiedere all'utente il commit (chiesto a fine lavoro, i commit li fa l'utente); portare lo stato a `COMPLETED`.
 
 ## Contratti
 Tecnica **contract-first** (`~/.claude/modelli/contract-first.md`): una fase che usa ciò che un'altra produce dipende dal contratto, non dal codice, se il contratto è completo e congelato. Scritti da `spec-specialist`, confermati in Fase 1.
@@ -406,22 +406,65 @@ Voci datate (`YYYY-MM-DD`), append-only.
 - **Decisioni tecniche** (non cambiano il comportamento) — `Decisione · Motivazione · Impatto`
   - 2026-11-30 · Fase 1 · `spec/prompt-implementazione-programma-allenamento.md` resta non tracciato e fuori dal commit di partenza, per scelta dell'utente · `git worktree add` non richiede un working tree senza file non tracciati: il vincolo «git status pulito» del piano vale per le modifiche tracciate · nessuno.
   - 2026-11-30 · Fase 1 · I worktree si creano a mano con `git worktree add` nella cartella di appoggio e gli agenti lavorano con quel percorso come cartella di lavoro, senza `isolation: "worktree"` · l'isolamento automatico sceglierebbe una cartella diversa da quella della decisione 17 · nessuno.
+  - 2026-11-30 · Fase 6 · ramo-b · Il typecheck rosso della finestra comprende anche `src/components/backup/ImportSummaryCard.spec.ts` (manca `programsInFile` nel riepilogo di prova) · è un file della Fase 7, che lo adatta; il punto di unione lo ammette insieme a backupImportService e useBackup · nessuno.
+  - 2026-11-30 · dopo la Fase 7 · Messaggio d'errore di programmazione di `programAssignment.ts` portato in italiano («La giornata … non appartiene al programma …»), fatto direttamente sotto soglia di banalità · allineamento allo stile del dominio segnalato dalla verifica della Fase 4 · nessuno: nessun test controllava il testo.
+  - 2026-11-30 · Fase 9 · Nel test `useTrainingPrograms.spec.ts` il programma di prova viene riportato a `updatedAt = OLD_INSTANT` dopo la creazione, fatto direttamente (solo test, due righe) · le asserzioni `updatedAt` not.toBe potevano fallire a caso con creazione e rinomina nello stesso millisecondo · test 22/22 verdi, lint e typecheck puliti.
+  - 2026-11-30 · Fase 13 · `vite-node` ha rifiutato lo script fuori dalla radice (sia percorso breve sia lungo): eseguito da una copia temporanea `convertBackupExampleToFormat3.tmp.ts` nella radice, cancellata subito in un blocco `finally` e controllata con `git status` · ripiego previsto dal piano · script conservato in `c:\build\git\gym-tracker-appoggio\programma-allenamento\convertBackupExampleToFormat3.ts`; legge sempre dalla copia in formato 2, quindi è rieseguibile.
+  - 2026-11-30 · Fase 14 · In `CLAUDE.md` corretto anche il percorso dei documenti di riferimento (`spec/spec-gym-tracker.md`; `implementation-gym-tracker.md` è in radice) e tolti i rimandi alla cartella `gym-tracker-lavoro` · i riferimenti vecchi non erano più veri · nessuno sul codice.
+  - 2026-11-30 · Fase 15 · Rilevato a mano, non corretto: in DataView il testo della zona pericolosa dice «Azzera tutti gli allenamenti e la data dell'ultimo backup», ma ora l'azzeramento svuota anche i programmi · DataView non è fra i file del piano (criterio 20) · decisione all'utente.
+  - 2026-11-30 · Fase 15 · revisione funzionale (`spec-adversarial-reviewer`, primo giro): R1 azzeramento che ignorava i programmi in DataView (pulsante disabilitato con soli programmi, testi senza i programmi) — corretto: conteggio dei programmi in `useStorageStatus`, pulsante attivo con allenamenti o programmi, paragrafo e `describeAllDataLoss` con il numero dei programmi; R2 iniziali maiuscole forzate sulle etichette di «Parti da un programma» — corretto con la classe `pick-label--as-saved`; R3 rinomina di una giornata appena eliminata con errore non gestito — corretto chiudendo il pannello; R4 nomi di soli spazi nel backup — decisione 18 dell'utente: rifiutati se vuoti dopo trim, spazi ai bordi accettati · DataView, italianFormat e useStorageStatus erano fuori dai file del piano, ma R1 applica un requisito della SPEC (criteri 16 e 18), non uno scostamento · nota per l'utente: unendo un backup precedente a un'eliminazione, il programma eliminato torna vuoto (coerente con la regola di unione, come per gli allenamenti).
 - **Deviazioni dalla SPEC** (da motivare) — `Descrizione · Motivazione · Impatto · Aggiorna la SPEC? sì/no` — nessuna.
 - **Problemi aperti** (bloccano l'avanzamento) — `Descrizione · Impatto · Opzioni · Decisione richiesta` — nessuno (le 17 decisioni della SPEC sono chiuse).
 - **Test eseguiti** — `data · fase · comando · esito`
   - 2026-11-30 · Fase 1 · `npx vitest run` (Node 22.23.2) · verde, 328 test in 33 file.
   - 2026-11-30 · Fase 2 · `npm run typecheck`, `npm run lint` · verdi.
   - 2026-11-30 · Fase 3 · `npx vitest run src/domain/programAssignment.spec.ts src/domain/workoutCopy.spec.ts` · verde, 35 test (29 + 6); typecheck e lint verdi, anche dopo le correzioni della verifica.
+  - 2026-11-30 · Fase 4 · ramo-c · `npx vitest run src/domain/trainingProgramStructure.spec.ts src/presentation/programLabels.spec.ts` · verde, 28 test (21 + 7); typecheck e lint verdi.
+  - 2026-11-30 · Fase 5 · ramo-a · `npx vitest run src/persistence` · verde, 28 test in 3 file; eslint pulito; typecheck rosso solo su `backupImportService.ts` (atteso).
+  - 2026-11-30 · Fase 6 · ramo-b · `npx vitest run src/backup/backupExport.spec.ts src/backup/backupValidation.spec.ts src/backup/backupImportPlan.spec.ts` · verde, 67 test (2 + 9 + 56), anche dopo la correzione della verifica; eslint pulito; typecheck rosso solo su file della Fase 7.
+  - 2026-11-30 · Fase 8 · ramo-c · `npx vitest run src/composables/useWorkoutDraft.spec.ts` · verde, 24 test (17 + 7); typecheck e lint verdi.
+  - 2026-11-30 · unione ondata 1 · `npx vitest run` · 432 verdi, 6 rossi solo in backupImportService.spec.ts e useBackup.spec.ts (finestra rossa); typecheck rosso solo su backupImportService.ts/.spec.ts, useBackup.ts, ImportSummaryCard.spec.ts; eslint pulito; nessun file fuori da persistence/ importa dexie.
+  - 2026-11-30 · Fase 7 · primo gate: `npm run typecheck`, `npm run lint`, `npx vitest run` (445 test in 37 file), `npm run build` · tutti verdi.
+  - 2026-11-30 · Fase 9 · `npx vitest run src/composables/useTrainingPrograms.spec.ts` · verde, 22 test, anche dopo le correzioni della verifica; typecheck e lint verdi.
+  - 2026-11-30 · Fase 10 · `npm run typecheck`, `npm run lint` verdi; prova a vista su `npm run dev` (Playwright, 400×850): stato vuoto, creazione «Prova», rifiuto di « prova », dettaglio con due giornate e contatori a 0, conferma di eliminazione con «0 allenamenti perderanno l'associazione», eliminazione riuscita, nessun errore in console.
+  - 2026-11-30 · Fase 11 · `npx vitest run src/components/program/ProgramAssignmentCard.spec.ts` · verde, 5 test; typecheck e lint verdi; prova a mano su `npm run dev`: allenamento completato del 24 ago associato a una giornata «Gambe» creata al volo → «Prova · Gambe», resta completato, nessun errore in console (criterio 17b, parte vista).
+  - 2026-11-30 · Fase 12 · `npm run typecheck`, `npm run lint` verdi; prova a mano su `npm run dev` dello scenario del criterio 11: «Prova · Gambe» con base lun 24 ago (squat 64,5 kg) → bozza del 30 nov associata, 64,5 kg, spunte azzerate → portata a 70 kg e completata → bozza del 7 dic con base 30 nov parte da 70 kg; «Prova · Giorno A» senza base mostra «Nessun allenamento completato» e l'avviso «partirai da zero»; nessun errore in console.
+  - 2026-11-30 · Fase 13 · script `convertBackupExampleToFormat3.ts` con `vite-node` · file scritto dopo `validateBackupFile` valido: 21 allenamenti, 1 programma «Esempio», 2 giornate; «Giorno A — Petto e bicipiti» 7 (6 completati + 1 bozza), «Giorno B — Gambe» 5, non associati 9; copia di sicurezza in formato 2 intatta; `git status` senza file estranei, file di esempio ignorato.
+  - 2026-11-30 · Fase 14 · `npx vitest run` (suite completa per i numeri dei documenti) · verde, 472 test in 39 file.
+  - 2026-11-30 · Fase 15 · gate: `npm run lint` pulito, `npm run build` (check-node + typecheck + build) riuscito, 49 voci in precache; `formatVersion: 2` in src/ solo nei tre test di versione ignota; nessun file fuori da persistence/ importa dexie; nessun colore letterale nelle viste e nei componenti toccati; package.json invariato rispetto a d7694fb.
+  - 2026-11-30 · Fase 15 · migrazione reale in Playwright sulla stessa origine localhost:4173: build `dist-v1.0.009` con database a schema 2 (IndexedDB versione 20, 21 allenamenti, SHA-256 dei record d966ee33…df03) → build nuova con `vite preview`, barra «Nuova versione disponibile» → Aggiorna → IndexedDB versione 30, tabelle appMeta/programs/workouts, `programs` vuota, 21 allenamenti con SHA-256 identico, nessun errore in console.
+  - 2026-11-30 · Fase 15 · a mano su `npm run dev`: export in formato 3, riepilogo «23 allenamenti, 1 programma nel file», «Sostituisci tutto» con lo stesso file → 23 allenamenti, programma «Prova [Giorno A, Gambe]», le stesse 3 associazioni (lette da IndexedDB prima e dopo). Scenario del criterio 11 e giornata al volo già provati nelle Fasi 11 e 12.
+  - 2026-11-30 · Fase 15 · dopo le correzioni R1–R4: test dei file toccati verdi (italianFormat + useStorageStatus 10, backupValidation 59); gate finale `npx vitest run` 476 test in 39 file, lint e typecheck puliti; a mano: avviso di azzeramento «Perderai 23 allenamenti, 90 esercizi, 340 serie, 1 programma», etichette dei programmi come salvate; numeri di test aggiornati in CLAUDE.md e README.
+  - 2026-11-30 · Fase 16 · `APP_VERSION` v1.0.010, `npm run build` riuscito (49 voci in precache), `npx wrangler pages deploy dist --project-name gym-tracker --branch production --commit-dirty=true` → deployment 45782ec8, Environment Production; bundle servito `assets/index-wEcZQCpn.js` identico a `dist/index.html`.
 - **Verifiche** — `data · fase · verifica: marcatori oppure SALTATA · trovato da: verifica | processo principale | entrambi · dettaglio` — nessuna. Marcatori in `~/.claude/modelli/marcatori-verifica.md`.
   - 2026-11-30 · Fase 2 · verifica: NESSUNO · trovato da: verifica · tipi e interfaccia coincidono con C1 e C6.
   - 2026-11-30 · Fase 3 · verifica: STILE×2 · trovato da: entrambi · asserzione non nulla nel contatore tolta (vista dal processo principale), guardia `requireProgramDay` ripetuta in `createWorkoutFromProgramDay` tolta (vista dalla verifica); il `delete` su copia locale in `withoutProgramAssignment` giudicato accettabile.
+  - 2026-11-30 · Fase 4 · ramo-c · verifica: NESSUNO · trovato da: verifica · segnalato fuori perimetro: l'errore di programmazione di `programAssignment.ts` è in inglese, il resto del dominio in italiano (da allineare sulla linea principale dopo l'unione).
+  - 2026-11-30 · Fase 5 · ramo-a · verifica: NESSUNO · trovato da: verifica · osservazione minore non corretta: il test «non scrive gli allenamenti se fallisce la scrittura dei programmi» passerebbe anche senza transazione; il caso speculare prova l'atomicità.
+  - 2026-11-30 · Fase 6 · ramo-b · verifica: TEST · trovato da: verifica · il test dei riferimenti pendenti dopo l'unione non controllava `updatedAt` invariato: aggiunte le asserzioni.
+  - 2026-11-30 · Fase 8 · ramo-c · verifica: NESSUNO · trovato da: verifica · nota: nessun test controlla in modo esplicito che `rejectionReason` resti invariato in assegna e rimuovi.
+  - 2026-11-30 · Fase 7 · verifica: NESSUNO · trovato da: verifica · transazioni, contenuto del file nella sostituzione e criteri 15 e 16 coperti dal JSON.
+  - 2026-11-30 · Fase 9 · verifica: STILE×3 · trovato da: verifica · due valori estratti in variabile negli argomenti, condizione ridondante in `addDay` semplificata; lettura dall'archivio invece che da `programs.value` giudicata coerente con C6; annotato un possibile test instabile se due scritture cadono nello stesso millisecondo (`updatedAt` not.toBe).
+  - 2026-11-30 · Fase 10 · verifica: NESSUNO · trovato da: verifica · osservazione non corretta: dopo l'eliminazione del programma compare per un istante «Programma non trovato» prima del ritorno all'elenco.
+  - 2026-11-30 · Fase 11 · verifica: COMPORTAMENTO · trovato da: verifica · il banner di rifiuto della giornata al volo restava visibile dopo un'associazione o una rimozione riuscite: ora si azzera. Visto dal processo principale nella prova a mano e corretto direttamente: il titolo «Programma» della scheda era un h2 nudo fuori scala, ora usa la classe `sec` come gli altri titoli di sezione.
+  - 2026-11-30 · Fase 12 · verifica: STILE×2 · trovato da: verifica · estratti in funzione l'oggetto letterale negli argomenti di `findLatestCompletedWorkoutOfDay` e il `Promise.all` negli argomenti di `track`.
+  - 2026-11-30 · Fase 15 · correzioni R1–R4 · verifica: NESSUNO · trovato da: entrambi (R1 visto anche dal processo principale nella prova a mano) · secondo giro mirato di `spec-adversarial-reviewer`: nessun rilievo; segnalato come caso limite un nome di soli caratteri invisibili non tolti da trim (U+200B), coerente con la decisione 18.
+  - 2026-11-30 · Fase 16 · verifica: SALTATA · valore di una costante di configurazione (APP_VERSION) · diff letto per intero.
 - **Misura del parallelismo** (solo con esito `parallela`)
   - 2026-11-30 · Fase 1 · grafo e modalità `worktree` confermati sui contratti reali, nessuna dipendenza nuova · permesso dell'utente: commit di partenza (senza il file del prompt), branch, worktree, commit dei rami e unione.
+  - 2026-11-30 · ondata 1 aperta alle 11:25 · commit di partenza `5397b72` su master · worktree `programma-ramo-a/b/c` creati, `npm ci` fatto, suite verde dentro il worktree a (358 test): informazione mancante del piano confermata · avviati ramo-a Fase 5, ramo-b Fase 6, ramo-c Fase 4.
+  - 2026-11-30 · ondata 1 chiusa alle 11:34 · fine dei rami: ramo-a ~11:29, ramo-b ~11:32, ramo-c ~11:40 (Fase 4 + Fase 8 in sequenza) · unione c, a, b senza conflitti (dbf61b4, d633bdf, 91e0a20 → ed0742e) · contratti riaperti: nessuno · worktree e branch rimossi.
 
 - **Fase 1 — esiti** (2026-11-30): punti del Contesto confermati (fixture `formatVersion` alle righe indicate, `backupExport.spec.ts` 7 e 13 compresi; `saveWorkouts`/`replaceAllWorkouts` usate solo da `backupImportService.ts` e dal loro spec; `parseWorkout` riga 58, `parseExerciseSet` 114–116); nessun «program» in `src/`; `copyWorkoutStructure` elenca i campi; Dexie 4.4.5: `Version.stores()` restituisce `Version` e `upgrade` è facoltativo; `createDraftWorkout`, `reindexPositions`, `generateId`, `formatCount`, `requireLoadedWorkout`, `commitWorkout` presenti. Copie: `c:\build\git\gym-tracker-appoggio\programma-allenamento\backup-esempio-formato2.json` e `c:\build\git\gym-tracker-appoggio\programma-allenamento\dist-v1.0.009\` (bundle con `v1.0.009`, `sw.js` presente).
 
 ## Esito finale
-Da compilare a fine lavoro: stato finale, modifiche effettuate, test eseguiti, note residue.
+- **Stato:** `COMPLETED` il 2026-11-30, pubblicato in produzione come `v1.0.010` (deployment `45782ec8`, Environment `Production`, bundle servito `assets/index-wEcZQCpn.js` identico a `dist/index.html`).
+- **Modifiche:** programma di allenamento con giornate (dominio, archivio Dexie schema 3, backup formato 3, composable, schermate Programmi, scheda di associazione, «Parti da un programma»); schermata Dati adattata ai programmi nell'azzeramento; file di esempio in formato 3; documentazione (`CLAUDE.md`, `README.md`, `spec/spec-gym-tracker.md`) e memoria della «strada A» aggiornate.
+- **Esecuzione:** Fasi 1–3 in sequenza, ondata parallela su tre worktree (Fasi 5, 6, 4→8) unita senza conflitti né contratti riaperti, poi Fasi 7, 9–16 in sequenza.
+- **Test:** suite finale 476 test in 39 file verdi su Node 22, lint e typecheck puliti, build riuscita; prove a mano in Playwright (schermate, giornata al volo, scenario 10 → 12 kg del criterio 11, andata e ritorno del backup) e migrazione reale da `v1.0.009` con allenamenti identici byte per byte.
+- **Revisione funzionale:** due giri di `spec-adversarial-reviewer`; il primo ha trovato R1–R4 (corretti, R4 con la decisione 18 dell'utente), il secondo nessun rilievo.
+- **Note residue:** unendo un backup precedente a un'eliminazione il programma eliminato torna vuoto (coerente con la regola di unione); un nome di soli caratteri invisibili non tolti da `trim` (es. U+200B) passa la validazione; la scheda di associazione si chiude anche se la giornata al volo è rifiutata (il nome digitato si perde, resta il motivo); per un istante, dopo l'eliminazione di un programma, compare «Programma non trovato»; i backup in formato 2 esportati dal telefono non sono più importabili.
+- **Commit:** da fare a cura dell'utente (modifiche delle Fasi 7, 9–16 non ancora committate; le Fasi 2–6 e 8 sono nei commit `5397b72`..`ed0742e`).
 
 ## Esempio
 ```ts

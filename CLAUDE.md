@@ -8,7 +8,7 @@ PWA mobile-first per registrare gli allenamenti in palestra. **Nessun backend, n
 
 **Interfaccia e testi in italiano, codice e identificatori in inglese.** Anche i messaggi di errore e di rifiuto restituiti dal dominio sono stringhe italiane rivolte all'utente.
 
-Documenti di riferimento: `spec-gym-tracker.md` è la fonte autorevole sul comportamento atteso; `implementation-gym-tracker.md` (stato `COMPLETED`) contiene piano, decisioni prese e registro delle modifiche successive.
+Documenti di riferimento: `spec/spec-gym-tracker.md` è la fonte autorevole sul comportamento atteso; `implementation-gym-tracker.md` in radice (stato `COMPLETED`) contiene piano, decisioni prese e registro delle modifiche successive. Le spec dei compiti successivi (superserie e circuiti, programma di allenamento) stanno in `spec/`.
 
 ## Stack tecnologico
 
@@ -120,9 +120,10 @@ persistence/  UNICO punto che conosce Dexie
 backup/       formato, validazione, piano e servizio di import/export
 composables/  stato reattivo, autosave, orchestrazione domain ↔ persistence
 presentation/ formattazione italiana di date, pesi, plurali
-components/   presentazionali, per concetto (shell, feedback, workout, icon, backup)
+components/   presentazionali, per concetto (shell, feedback, workout, program, icon, backup)
 views/        una per rotta, thin
-router/       rotte + memoria della provenienza + indicatore di caricamento
+router/       rotte + memoria della provenienza + indicatore di caricamento. Barra a quattro voci:
+              Home · Allenamenti · Programmi (/programmi, dettaglio /programmi/:id) · Dati
 styles/       tokens.css (variabili) + base.css
 appVersion.ts numero di versione mostrato in fondo alla Home, da incrementare a ogni deploy
 ```
@@ -140,15 +141,25 @@ Regole architetturali da non violare — sono state verificate e vanno mantenute
 
 ## Modello dei dati
 
-Una sola tabella `workouts` in IndexedDB, dove ogni record è il **documento intero** con gli array annidati (`Workout > MuscleGroupWorkout > ExerciseCluster > Exercise > ExerciseSet`), più una tabella `appMeta` chiave/valore per la data dell'ultimo backup. Scelta deliberata: i casi d'uso reali sono leggi-tutto, copia, aggiorna atomicamente, esporta — tutti un `get` o un `put`. Le interrogazioni trasversali sono scansioni complete, e va bene così.
+Una tabella `workouts` in IndexedDB, dove ogni record è il **documento intero** con gli array annidati (`Workout > MuscleGroupWorkout > ExerciseCluster > Exercise > ExerciseSet`), una tabella `programs` con i programmi di allenamento (ogni record è il programma intero con le sue giornate) e una tabella `appMeta` chiave/valore per la data dell'ultimo backup. Scelta deliberata: i casi d'uso reali sono leggi-tutto, copia, aggiorna atomicamente, esporta — tutti un `get` o un `put`. Le interrogazioni trasversali sono scansioni complete, e va bene così.
 
 Un gruppo muscolare **non contiene esercizi direttamente**: contiene **raggruppamenti** (`ExerciseCluster`), che contengono gli esercizi, e le serie stanno negli esercizi. Ogni serie ha ripetizioni e peso propri. Per scorrere gli esercizi di un gruppo si usa `listGroupExercises`.
 
 ### Raggruppamenti
 
-Il raggruppamento c'è sempre e ha un tipo: `single` (esattamente 1 esercizio), `superset` o `circuit` (almeno 2). Due tempi in secondi interi ≥ 0: `restAfterRoundSeconds` per tutti i tipi (sul singolo è il recupero fra le serie) e `restBetweenExercisesSeconds`, mostrato solo per il circuito ma conservato anche sugli altri tipi. Il giro *n* è la serie *n* di ogni esercizio: non si salva. I tempi sono solo da leggere, non c'è timer. Le posizioni sono contigue da 0 a entrambi i livelli. Le invarianti stanno in `checkClusterInvariants` (`domain/exerciseClusters.ts`), usata sia dal completamento sia dalla validazione del backup. Le operazioni (collega al successivo, stacca, cambio tipo, tempi, riordino, aggiunta interna) lavorano sulla **lista** di raggruppamenti e non sul gruppo: in futuro il raggruppamento potrà passare dal gruppo muscolare all'allenamento («strada A»), e cambierà solo il contenitore. Piano e decisioni in `spec-superserie-circuiti.md` e `implementation-superserie-circuiti.md`, nella cartella di lavoro `c:\build\git\gym-tracker-lavoro\spec\`.
+Il raggruppamento c'è sempre e ha un tipo: `single` (esattamente 1 esercizio), `superset` o `circuit` (almeno 2). Due tempi in secondi interi ≥ 0: `restAfterRoundSeconds` per tutti i tipi (sul singolo è il recupero fra le serie) e `restBetweenExercisesSeconds`, mostrato solo per il circuito ma conservato anche sugli altri tipi. Il giro *n* è la serie *n* di ogni esercizio: non si salva. I tempi sono solo da leggere, non c'è timer. Le posizioni sono contigue da 0 a entrambi i livelli. Le invarianti stanno in `checkClusterInvariants` (`domain/exerciseClusters.ts`), usata sia dal completamento sia dalla validazione del backup. Le operazioni (collega al successivo, stacca, cambio tipo, tempi, riordino, aggiunta interna) lavorano sulla **lista** di raggruppamenti e non sul gruppo: in futuro il raggruppamento potrà passare dal gruppo muscolare all'allenamento («strada A»), e cambierà solo il contenitore. La «strada A», quando ripresa, userà schema Dexie 4 e formato di backup 4. Le spec dei compiti stanno in `spec/` del repository (`spec-<compito>.md`, `implementation-<compito>.md`).
 
-Lo schema Dexie è alla **versione 2**: l'upgrade dalla 1 avvolge ogni esercizio esistente in un raggruppamento singolo (`persistence/gymTrackerDatabase.ts`). È l'unico punto che conosce ancora la forma vecchia (`exercises` sotto il gruppo).
+### Programmi di allenamento
+
+`TrainingProgram` (`id`, `name`, `days`, `createdAt`, `updatedAt`) con `TrainingProgramDay` (`id`, `name`, `position` contigua da 0, in ordine di creazione). Il programma **non contiene esercizi**: è un'etichetta che si applica agli allenamenti tramite il campo facoltativo `Workout.programAssignment` (`{ programId, dayId }`, sempre la coppia completa; assente = non associato, mai `null`, mai la chiave con valore `undefined`). I riferimenti sono per identificativo: rinominare non riscrive allenamenti. Nessun campo derivato è persistito (contatori e «ultimo completato» si calcolano).
+
+- Dominio: `domain/trainingProgram.ts` (tipi), `domain/trainingProgramStructure.ts` (creazione, rinomina, giornate; nomi univoci con `localeCompare(…, 'it', { sensitivity: 'accent' })`, che ignora maiuscole e spazi ai bordi ma non gli accenti), `domain/programAssignment.ts` (associazione, contatori, `findLatestCompletedWorkoutOfDay`, `createWorkoutFromProgramDay`, `dropDanglingProgramAssignments`).
+- La **base** di un nuovo allenamento da programma è il **completato** con `workoutDate` più recente della giornata, a parità il `createdAt` più recente; le bozze non contano. Il nuovo allenamento eredita l'associazione. La copia da giornata precedente invece non la eredita.
+- Eliminare programma o giornata dissocia gli allenamenti (con `updatedAt` aggiornato) nella stessa transazione Dexie (`persistence/programRepository.ts`); nessun allenamento viene eliminato.
+- Stato: `useTrainingPrograms()` (non singleton; salvataggio immediato, `programs` ricaricato prima che la promessa si risolva); nella bozza `assignToProgramDay`, `clearProgramAssignment`, `createDraftFromProgramDay`. Dopo `addDay` la vista rilegge il programma da `programs.value` prima di associare.
+- Piano e decisioni in `spec/spec-programma-allenamento.md` e `spec/implementation-programma-allenamento.md`.
+
+Lo schema Dexie è alla **versione 3**: la 3 aggiunge la tabella `programs` senza trasformare dati; l'upgrade dalla 1 alla 2 avvolge ogni esercizio esistente in un raggruppamento singolo (`persistence/gymTrackerDatabase.ts`). È l'unico punto che conosce ancora la forma vecchia (`exercises` sotto il gruppo).
 
 Tutti i tipi di dominio sono `readonly` in profondità e le trasformazioni restituiscono nuovi oggetti: nessuna mutazione in place, mai.
 
@@ -164,9 +175,9 @@ Non esiste un pulsante «salva». `useAutosave` fa debounce (500 ms), serializza
 
 ### Import/export
 
-L'importazione **valida il file per intero prima di toccare il database** (`backup/backupValidation.ts`). L'unità di merge è il **workout intero**, mai il singolo campo o la singola serie, e a parità di `id` vince l'`updatedAt` più recente. «Sostituisci tutto» e l'azzeramento passano da una singola transazione Dexie.
+L'importazione **valida il file per intero prima di toccare il database** (`backup/backupValidation.ts`). L'unità di merge è il **workout intero**, mai il singolo campo o la singola serie, e a parità di `id` vince l'`updatedAt` più recente (a parità esatta, il locale). I programmi si uniscono allo stesso modo, con il **programma intero** come unità; programmi omonimi con `id` diversi restano distinti (i nomi duplicati portati da un import sono ammessi). Dopo l'unione, un'associazione che punta a un programma o a una giornata assenti viene tolta senza toccare `updatedAt`. Unione, «Sostituisci tutto» e azzeramento scrivono programmi e allenamenti in una singola transazione Dexie.
 
-Il formato del backup è alla **versione 2** (`BACKUP_FORMAT_VERSION`), con i raggruppamenti. Un file con qualunque altra versione, compresa la 1, è rifiutato come versione non supportata: per scelta dell'utente non c'è compatibilità all'indietro.
+Il formato del backup è alla **versione 3** (`BACKUP_FORMAT_VERSION`): `{ formatVersion, exportedAt, programs, workouts }`. La validazione controlla anche programmi e giornate (id unici nel file, nomi non vuoti, posizioni contigue) e che ogni `programAssignment` punti a un programma del file e a una sua giornata; `parseWorkout` conserva `programAssignment` quando presente e omette la chiave quando assente. Un file con qualunque altra versione, comprese la 1 e la 2, è rifiutato come versione non supportata: per scelta dell'utente non c'è compatibilità all'indietro.
 
 ## Convenzioni di codice
 
@@ -186,10 +197,10 @@ Vitest, file `*.spec.ts` **accanto al codice che testano**. L'ambiente di defaul
 
 `vitest.setup.ts` installa `fake-indexeddb/auto` e il polyfill di `crypto`, quindi i test di `persistence/` girano su un IndexedDB vero in memoria: vanno ripuliti fra un test e l'altro, non mockati.
 
-Stato attuale della suite: **328 test in 33 file**, tutti verdi su Node 22, con lint e typecheck puliti. Su Node 18 falliscono i test della migrazione Dexie (`CustomEvent is not defined`): è l'ennesimo motivo per cui serve Node ≥ 20.19.
+Stato attuale della suite: **476 test in 39 file**, tutti verdi su Node 22, con lint e typecheck puliti. Su Node 18 falliscono i test della migrazione Dexie (`CustomEvent is not defined`): è l'ennesimo motivo per cui serve Node ≥ 20.19.
 
 ## Stato del repository
 
 - **Git con storia**, branch `master`: le verifiche di «cosa è cambiato» si fanno con `git diff` rispetto all'ultimo commit. I commit li fa l'utente.
-- `gym-tracker-backup-esempio.json` in radice (gitignorato) è nel **formato 2** e contiene **21 allenamenti su sette settimane** — 47 gruppi, 63 raggruppamenti (46 singoli, 12 superserie, 5 circuiti), 80 esercizi, 306 serie, UUID veri — generati dallo storico finto del prototipo, convertiti dal formato 1 con lo script `c:\build\git\gym-tracker-lavoro\scripts\regenerateBackupExample.ts` e validati con `validateBackupFile`. Serve a vedere l'app con dati realistici invece di un database vuoto: si importa da **Dati → Scegli un file → Unisci**.
+- `gym-tracker-backup-esempio.json` in radice (gitignorato) è nel **formato 3** e contiene **21 allenamenti su sette settimane** — 47 gruppi, 63 raggruppamenti (46 singoli, 12 superserie, 5 circuiti), 80 esercizi, 306 serie, UUID veri — e il programma **«Esempio»** con due giornate: «Giorno A — Petto e bicipiti» (7 allenamenti, compresa la bozza) e «Giorno B — Gambe» (5); gli altri 9 non sono associati. Generati dallo storico finto del prototipo, portati al formato 3 dalla copia in formato 2 con lo script usa e getta `c:\build\git\gym-tracker-appoggio\programma-allenamento\convertBackupExampleToFormat3.ts` (fuori dal repository; `vite-node` non carica file fuori dalla radice, quindi va eseguito da una copia temporanea `*.tmp.ts` nella radice e cancellato subito) e validati con `validateBackupFile`. La cartella di appoggio contiene anche la copia in formato 2 (`backup-esempio-formato2.json`). Serve a vedere l'app con dati realistici invece di un database vuoto: si importa da **Dati → Scegli un file → Unisci**.
 - `public/` contiene le icone PWA generate da `home.png` con uno script ad hoc, senza aggiungere dipendenze: `pwa-192`, `pwa-512`, `pwa-maskable-512` (fondo lime, perché il manubrio grafite su fondo grafite era illeggibile), `apple-touch-icon`, `favicon`, e `logo-320` usato dalla home al posto dei 360 kB dell'originale.

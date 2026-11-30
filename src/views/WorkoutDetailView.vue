@@ -9,14 +9,18 @@ import EmptyState from '@/components/feedback/EmptyState.vue';
 import InfoBanner from '@/components/feedback/InfoBanner.vue';
 import ToastMessage from '@/components/feedback/ToastMessage.vue';
 import AppTopBar from '@/components/shell/AppTopBar.vue';
+import ProgramAssignmentCard from '@/components/program/ProgramAssignmentCard.vue';
 import MuscleGroupPicker from '@/components/workout/MuscleGroupPicker.vue';
 import MuscleGroupSection from '@/components/workout/MuscleGroupSection.vue';
 import SaveStateBadge from '@/components/workout/SaveStateBadge.vue';
 import { useAsyncAction } from '@/composables/useAsyncAction';
 import { sharedLoadingIndicator } from '@/composables/useLoadingIndicator';
+import { useTrainingPrograms } from '@/composables/useTrainingPrograms';
 import { useWorkoutDraft } from '@/composables/useWorkoutDraft';
 import { useWorkoutHistory } from '@/composables/useWorkoutHistory';
 import type { MuscleGroupName } from '@/domain/muscleGroups';
+import { resolveProgramAssignment } from '@/domain/programAssignment';
+import type { TrainingProgram } from '@/domain/trainingProgram';
 import { checkCompletionEligibility } from '@/domain/workoutCompletion';
 import { isValidLocalDate } from '@/domain/localDate';
 import { availableMuscleGroupsToAdd } from '@/domain/workoutStructure';
@@ -33,6 +37,7 @@ const props = defineProps<{ id: string }>();
 
 const draft = useWorkoutDraft();
 const history = useWorkoutHistory();
+const trainingPrograms = useTrainingPrograms();
 const router = useRouter();
 
 const ready = ref(false);
@@ -46,7 +51,8 @@ async function loadEverything(id: string): Promise<void> {
     await sharedLoadingIndicator.track(async () => {
         const loadDraftPromise = draft.load(id);
         const loadHistoryPromise = history.reload();
-        await Promise.all([loadDraftPromise, loadHistoryPromise]);
+        const loadProgramsPromise = trainingPrograms.reload();
+        await Promise.all([loadDraftPromise, loadHistoryPromise, loadProgramsPromise]);
     });
     ready.value = true;
 }
@@ -111,6 +117,34 @@ const canAddGroup = computed(() => (workout.value?.muscleGroups.length ?? 0) < M
 const completionEligibility = computed(() => (
     workout.value ? checkCompletionEligibility(workout.value) : { eligible: false, reason: '' }
 ));
+
+const programAssignment = computed(() => (
+    workout.value ? resolveProgramAssignment(workout.value, trainingPrograms.programs.value) : undefined
+));
+
+function findProgram(programId: string): TrainingProgram | undefined {
+    return trainingPrograms.programs.value.find((program) => program.id === programId);
+}
+
+function assignToProgramDay(programId: string, dayId: string): void {
+    trainingPrograms.rejectionReason.value = undefined;
+    const program = findProgram(programId);
+    if (program) {
+        draft.assignToProgramDay(program, dayId);
+    }
+}
+
+function clearProgramAssignment(): void {
+    trainingPrograms.rejectionReason.value = undefined;
+    draft.clearProgramAssignment();
+}
+
+async function createDayAndAssign(programId: string, name: string): Promise<void> {
+    const createdDay = await trainingPrograms.addDay(programId, name);
+    if (createdDay) {
+        assignToProgramDay(programId, createdDay.id);
+    }
+}
 
 const dayDeleteBody = computed(() => (workout.value ? describeWorkoutDeletion(workout.value) : ''));
 
@@ -230,6 +264,21 @@ const removalAction = useAsyncAction(() => {
         />
       </label>
     </div>
+
+    <ProgramAssignmentCard
+      :programs="trainingPrograms.programs.value"
+      :assignment="programAssignment"
+      @assign="assignToProgramDay"
+      @create-day="createDayAndAssign"
+      @clear="clearProgramAssignment"
+    />
+
+    <InfoBanner
+      v-if="trainingPrograms.rejectionReason.value"
+      tone="warn"
+    >
+      {{ trainingPrograms.rejectionReason.value }}
+    </InfoBanner>
 
     <InfoBanner
       v-if="draft.rejectionReason.value"

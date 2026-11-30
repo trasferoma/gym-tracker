@@ -10,6 +10,7 @@ import { createDraftWorkout } from '@/domain/workoutFactory';
 afterEach(async () => {
     vi.restoreAllMocks();
     await gymTrackerDatabase.workouts.clear();
+    await gymTrackerDatabase.programs.clear();
 });
 
 describe('applyMergeImport', () => {
@@ -18,7 +19,7 @@ describe('applyMergeImport', () => {
         await saveWorkout(local);
         const fromFile = { ...local, notes: 'aggiornato dal file', updatedAt: '2099-01-01T00:00:00.000Z' };
 
-        const plan = planImport([fromFile], [local]);
+        const plan = planImport({ programs: [], workouts: [fromFile] }, { programs: [], workouts: [local] });
         await applyMergeImport(plan);
 
         const all = await listAllWorkouts();
@@ -32,7 +33,7 @@ describe('applyReplaceImport', () => {
         await saveWorkout(existing);
         const replacement = createDraftWorkout('2026-02-01');
 
-        await applyReplaceImport([replacement]);
+        await applyReplaceImport({ programs: [], workouts: [replacement] });
 
         const all = await listAllWorkouts();
         expect(all).toEqual([replacement]);
@@ -43,7 +44,8 @@ describe('applyReplaceImport', () => {
         await saveWorkout(existing);
         vi.spyOn(gymTrackerDatabase.workouts, 'bulkPut').mockRejectedValueOnce(new Error('errore simulato'));
 
-        await expect(applyReplaceImport([createDraftWorkout('2026-03-01')])).rejects.toThrow();
+        const failingContent = { programs: [], workouts: [createDraftWorkout('2026-03-01')] };
+        await expect(applyReplaceImport(failingContent)).rejects.toThrow();
 
         const all = await listAllWorkouts();
         expect(all).toEqual([existing]);
@@ -55,7 +57,7 @@ describe('un backup non valido non tocca il database', () => {
         const existing = createDraftWorkout('2026-01-01');
         await saveWorkout(existing);
 
-        const result = validateBackupFile({ formatVersion: 1, exportedAt: '2026-01-01', workouts: [] });
+        const result = validateBackupFile({ formatVersion: 2, exportedAt: '2026-01-01', workouts: [] });
 
         expect(result.valid).toBe(false);
         const all = await listAllWorkouts();

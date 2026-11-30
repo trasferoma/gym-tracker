@@ -8,6 +8,7 @@ import {
     type PersistenceRequestOutcome,
     type StorageStatus
 } from '@/persistence/storagePersistence';
+import { listAllPrograms } from '@/persistence/programRepository';
 import { listAllWorkouts } from '@/persistence/workoutRepository';
 
 export interface WorkoutTotals extends WorkoutCounts {
@@ -17,6 +18,7 @@ export interface WorkoutTotals extends WorkoutCounts {
 export interface UseStorageStatus {
     readonly storageStatus: Ref<StorageStatus | undefined>;
     readonly totals: Ref<WorkoutTotals>;
+    readonly programCount: Ref<number>;
     readonly loading: Ref<boolean>;
     refresh(): Promise<void>;
     requestPersistence(): Promise<PersistenceRequestOutcome>;
@@ -27,6 +29,7 @@ const EMPTY_TOTALS: WorkoutTotals = { workouts: 0, exercises: 0, sets: 0 };
 export function useStorageStatus(): UseStorageStatus {
     const storageStatus = ref<StorageStatus>();
     const totals = ref<WorkoutTotals>(EMPTY_TOTALS);
+    const programCount = ref(0);
     const loading = ref(false);
 
     async function refresh(): Promise<void> {
@@ -34,9 +37,11 @@ export function useStorageStatus(): UseStorageStatus {
         try {
             const statusPromise = readStorageStatus();
             const workoutsPromise = listAllWorkouts();
-            const [status, workouts] = await Promise.all([statusPromise, workoutsPromise]);
+            const programsPromise = listAllPrograms();
+            const [status, workouts, programs] = await Promise.all([statusPromise, workoutsPromise, programsPromise]);
             storageStatus.value = status;
             totals.value = sumTotals(workouts);
+            programCount.value = programs.length;
         } finally {
             loading.value = false;
         }
@@ -48,7 +53,7 @@ export function useStorageStatus(): UseStorageStatus {
         return outcome;
     }
 
-    return { storageStatus, totals, loading, refresh, requestPersistence };
+    return { storageStatus, totals, programCount, loading, refresh, requestPersistence };
 }
 
 function sumTotals(workouts: readonly Workout[]): WorkoutTotals {

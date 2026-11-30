@@ -51,11 +51,14 @@ const exportFileNameHint = computed(() => {
 const isReplaceDialogOpen = computed(() => activeDialog.value?.kind === 'replace-import');
 const isResetWarningOpen = computed(() => activeDialog.value?.kind === 'reset-warning');
 const isResetFinalOpen = computed(() => activeDialog.value?.kind === 'reset-final');
-const noWorkoutsToReset = computed(() => storage.totals.value.workouts === 0);
+const nothingToReset = computed(() => (
+    storage.totals.value.workouts === 0 && storage.programCount.value === 0
+));
 const resetWarningBody = computed(() => describeAllDataLoss(
     storage.totals.value.workouts,
     storage.totals.value.exercises,
-    storage.totals.value.sets
+    storage.totals.value.sets,
+    storage.programCount.value
 ));
 
 function chooseFile(): void {
@@ -232,20 +235,20 @@ const resetAction = useAsyncAction(async () => {
     <h2>Zona pericolosa</h2>
   </div>
   <div class="danger-zone">
-    <p>Azzera tutti gli allenamenti e la data dell'ultimo backup, riportando l'app allo stato di primo avvio.</p>
+    <p>Azzera tutti gli allenamenti, tutti i programmi e la data dell'ultimo backup, riportando l'app allo stato di primo avvio.</p>
     <button
       type="button"
       class="btn btn--danger btn--block"
-      :disabled="noWorkoutsToReset"
+      :disabled="nothingToReset"
       @click="startReset"
     >
       <AppIcon name="trash" />Azzera tutti i dati
     </button>
     <p
-      v-if="noWorkoutsToReset"
+      v-if="nothingToReset"
       class="faint hint"
     >
-      Non ci sono allenamenti da azzerare.
+      Non ci sono allenamenti né programmi da azzerare.
     </p>
   </div>
 

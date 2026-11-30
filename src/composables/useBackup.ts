@@ -1,12 +1,13 @@
 import { ref, type Ref } from 'vue';
 
 import { backupFileName, buildBackupFile, downloadBackupFile } from '@/backup/backupExport';
+import type { BackupContent } from '@/backup/backupFormat';
 import { applyMergeImport, applyReplaceImport } from '@/backup/backupImportService';
 import { planImport, type BackupImportPlan, type BackupImportSummary } from '@/backup/backupImportPlan';
 import { validateBackupFile } from '@/backup/backupValidation';
 import { todayLocalDate } from '@/domain/localDate';
-import type { Workout } from '@/domain/workout';
 import { readLastBackupDate, writeLastBackupDate } from '@/persistence/appMetaStore';
+import { listAllPrograms } from '@/persistence/programRepository';
 import { listAllWorkouts, resetAllLocalData } from '@/persistence/workoutRepository';
 
 export type ImportReadiness =
@@ -26,7 +27,7 @@ export interface UseBackup {
 }
 
 interface PendingImport {
-    readonly fileWorkouts: readonly Workout[];
+    readonly fileContent: BackupContent;
     readonly plan: BackupImportPlan;
 }
 
@@ -40,9 +41,9 @@ export function useBackup(): UseBackup {
     }
 
     async function exportBackup(): Promise<void> {
-        const workouts = await listAllWorkouts();
+        const localContent = await readLocalContent();
         const now = new Date();
-        const backup = buildBackupFile(workouts, now);
+        const backup = buildBackupFile(localContent, now);
         const fileName = backupFileName(now);
         downloadBackupFile(backup, fileName);
         const backupDate = todayLocalDate();
@@ -61,9 +62,10 @@ export function useBackup(): UseBackup {
             importReadiness.value = { state: 'invalid', reason: validation.reason };
             return;
         }
-        const localWorkouts = await listAllWorkouts();
-        const plan = planImport(validation.backup.workouts, localWorkouts);
-        pendingImport = { fileWorkouts: validation.backup.workouts, plan };
+        const contentOfFile = validation.backup;
+        const localContent = await readLocalContent();
+        const plan = planImport(contentOfFile, localContent);
+        pendingImport = { fileContent: contentOfFile, plan };
         const formatVersion = validation.backup.formatVersion;
         importReadiness.value = { state: 'ready', formatVersion, summary: plan.summary };
     }
@@ -80,7 +82,7 @@ export function useBackup(): UseBackup {
         if (!pendingImport) {
             return;
         }
-        await applyReplaceImport(pendingImport.fileWorkouts);
+        await applyReplaceImport(pendingImport.fileContent);
         resetImportState();
     }
 
@@ -104,6 +106,12 @@ export function useBackup(): UseBackup {
         confirmReplace,
         resetAllData
     };
+}
+
+async function readLocalContent(): Promise<BackupContent> {
+    const programs = await listAllPrograms();
+    const workouts = await listAllWorkouts();
+    return { programs, workouts };
 }
 
 function parseJson(fileContent: string): unknown {

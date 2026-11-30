@@ -291,6 +291,17 @@ describe('validateBackupFile: programmi', () => {
         }
     });
 
+    it('accetta un programma con spazi ai bordi del nome e lo conserva identico', () => {
+        const program = buildProgram('program-1', ' Prova', ['day-a']);
+
+        const outcome = validateBackupFile(buildBackupFilePayload([], [program]));
+
+        expect(outcome.valid).toBe(true);
+        if (outcome.valid) {
+            expect(outcome.backup.programs[0]!.name).toBe(' Prova');
+        }
+    });
+
     it('accetta due programmi con lo stesso nome e due giornate con lo stesso nome', () => {
         const first = buildProgram('program-1', 'Prova', ['day-a', 'day-b']);
         const second = buildProgram('program-2', 'Prova', ['day-c']);
@@ -304,11 +315,13 @@ describe('validateBackupFile: programmi', () => {
     it.each([
         ['id vuoto', { id: '' }, 'id'],
         ['nome vuoto', { name: '' }, 'name'],
+        ['nome di soli spazi', { name: '   ' }, 'name'],
         ['createdAt vuoto', { createdAt: '' }, 'createdAt'],
         ['updatedAt mancante', { updatedAt: undefined }, 'updatedAt'],
         ['days non elenco', { days: 'giorni' }, 'days'],
         ['giornata con id vuoto', { days: [{ id: '', name: 'A', position: 0 }] }, 'id'],
         ['giornata con nome vuoto', { days: [{ id: 'd', name: '', position: 0 }] }, 'name'],
+        ['giornata con nome di soli spazi', { days: [{ id: 'd', name: '  ', position: 0 }] }, 'name'],
         ['posizioni non contigue', { days: [{ id: 'd', name: 'A', position: 1 }] }, 'contigue']
     ])('rifiuta un programma con %s', (_description, changes, expectedReason) => {
         const program = { ...buildProgram('program-1', 'Prova', ['day-a']), ...changes };

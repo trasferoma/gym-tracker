@@ -55,7 +55,7 @@ function parseTrainingProgram(rawProgram: unknown, index: number): TrainingProgr
     const label = `Il programma in posizione ${index}`;
     const program = requireRecord(rawProgram, label);
     const id = requireNonEmptyString(program.id, `${label}: id`);
-    const name = requireNonEmptyString(program.name, `${label}: name`);
+    const name = requireNonBlankString(program.name, `${label}: name`);
     const createdAt = requireNonEmptyString(program.createdAt, `${label}: createdAt`);
     const updatedAt = requireNonEmptyString(program.updatedAt, `${label}: updatedAt`);
     const rawDays = requireArray(program.days, `${label}: days`);
@@ -68,7 +68,7 @@ function parseProgramDay(rawDay: unknown, programLabel: string, index: number): 
     const label = `${programLabel}, giornata in posizione ${index}`;
     const day = requireRecord(rawDay, label);
     const id = requireNonEmptyString(day.id, `${label}: id`);
-    const name = requireNonEmptyString(day.name, `${label}: name`);
+    const name = requireNonBlankString(day.name, `${label}: name`);
     const position = requireFiniteNumber(day.position, `${label}: position`);
     return { id, name, position };
 }
@@ -220,6 +220,14 @@ function requireString(value: unknown, label: string): string {
 function requireNonEmptyString(value: unknown, label: string): string {
     const text = requireString(value, label);
     if (text.length === 0) {
+        fail(`${label} non può essere vuoto.`);
+    }
+    return text;
+}
+
+function requireNonBlankString(value: unknown, label: string): string {
+    const text = requireString(value, label);
+    if (text.trim().length === 0) {
         fail(`${label} non può essere vuoto.`);
     }
     return text;

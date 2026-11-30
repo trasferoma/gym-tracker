@@ -94,6 +94,6 @@ function isRecordedAfter(candidate: Workout, reference: Workout): boolean {
 function requireProgramDay(program: TrainingProgram, dayId: string): void {
     const dayExists = program.days.some((candidate) => candidate.id === dayId);
     if (!dayExists) {
-        throw new Error(`Day ${dayId} does not belong to program ${program.id}`);
+        throw new Error(`La giornata ${dayId} non appartiene al programma ${program.id}`);
     }
 }

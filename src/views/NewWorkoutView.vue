@@ -8,28 +8,62 @@ import InfoBanner from '@/components/feedback/InfoBanner.vue';
 import AppTopBar from '@/components/shell/AppTopBar.vue';
 import { useAsyncAction } from '@/composables/useAsyncAction';
 import { sharedLoadingIndicator } from '@/composables/useLoadingIndicator';
+import { useTrainingPrograms } from '@/composables/useTrainingPrograms';
 import { useWorkoutDraft } from '@/composables/useWorkoutDraft';
 import { useWorkoutHistory } from '@/composables/useWorkoutHistory';
 import { isValidLocalDate, todayLocalDate } from '@/domain/localDate';
+import { findLatestCompletedWorkoutOfDay } from '@/domain/programAssignment';
+import type { TrainingProgram, TrainingProgramDay } from '@/domain/trainingProgram';
 import type { Workout } from '@/domain/workout';
 import { countWorkout } from '@/domain/workoutCounts';
 import { formatCount, formatWorkoutDayShort } from '@/presentation/italianFormat';
+import { formatProgramDayLabel } from '@/presentation/programLabels';
+
+type StartChoice =
+    | { readonly kind: 'zero' }
+    | { readonly kind: 'copy'; readonly workoutId: string }
+    | { readonly kind: 'programDay'; readonly program: TrainingProgram; readonly day: TrainingProgramDay };
+
+interface ProgramDayEntry {
+    readonly key: string;
+    readonly program: TrainingProgram;
+    readonly day: TrainingProgramDay;
+    readonly label: string;
+    readonly base: Workout | undefined;
+}
 
 const history = useWorkoutHistory();
+const trainingPrograms = useTrainingPrograms();
 const draft = useWorkoutDraft();
 const router = useRouter();
 
+async function loadHistoryAndPrograms(): Promise<void> {
+    await Promise.all([history.reload(), trainingPrograms.reload()]);
+}
+
 onMounted(() => {
-    void sharedLoadingIndicator.track(() => history.reload());
+    void sharedLoadingIndicator.track(loadHistoryAndPrograms);
 });
 
 const today = todayLocalDate();
 const selectedDate = ref(today);
-const copyFromId = ref<string>();
+const choice = ref<StartChoice>({ kind: 'zero' });
 
 const sameDateCount = computed(() => (
     history.allWorkouts.value.filter((workout) => workout.workoutDate === selectedDate.value).length
 ));
+const programDayEntries = computed<readonly ProgramDayEntry[]>(() => (
+    trainingPrograms.programs.value.flatMap((program) => program.days.map((day) => toProgramDayEntry(program, day)))
+));
+const chosenProgramDayHasNoBase = computed(() => {
+    const current = choice.value;
+    if (current.kind !== 'programDay') {
+        return false;
+    }
+    const entry = programDayEntries.value.find((candidate) => (
+        candidate.program.id === current.program.id && candidate.day.id === current.day.id));
+    return entry !== undefined && entry.base === undefined;
+});
 const canCreate = computed(() => isValidLocalDate(selectedDate.value));
 
 function summaryFor(workout: Workout): string {
@@ -46,9 +80,36 @@ function labelFor(workout: Workout): string {
     return `${dayLabel} - ${groupNames}`;
 }
 
+function toProgramDayEntry(program: TrainingProgram, day: TrainingProgramDay): ProgramDayEntry {
+    const assignment = { programId: program.id, dayId: day.id };
+    const base = findLatestCompletedWorkoutOfDay(history.allWorkouts.value, assignment);
+    const label = formatProgramDayLabel(program, day);
+    return { key: `${program.id}:${day.id}`, program, day, label, base };
+}
+
+function isProgramDayChosen(entry: ProgramDayEntry): boolean {
+    const current = choice.value;
+    return current.kind === 'programDay'
+        && current.program.id === entry.program.id
+        && current.day.id === entry.day.id;
+}
+
+function chooseProgramDay(entry: ProgramDayEntry): void {
+    choice.value = { kind: 'programDay', program: entry.program, day: entry.day };
+}
+
+function createDraftFromChoice(current: StartChoice): Promise<Workout> {
+    if (current.kind === 'programDay') {
+        return draft.createDraftFromProgramDay(selectedDate.value, current.program, current.day.id);
+    }
+    const source = current.kind === 'copy'
+        ? history.copyCandidates.value.find((workout) => workout.id === current.workoutId)
+        : undefined;
+    return draft.createDraft(selectedDate.value, source);
+}
+
 const createAction = useAsyncAction(async () => {
-    const source = history.copyCandidates.value.find((workout) => workout.id === copyFromId.value);
-    const created = await draft.createDraft(selectedDate.value, source);
+    const created = await createDraftFromChoice(choice.value);
     await router.push({ name: 'workout', params: { id: created.id } });
 });
 </script>
@@ -77,6 +138,35 @@ const createAction = useAsyncAction(async () => {
     Ne verrà creato un altro, nulla viene sovrascritto.
   </InfoBanner>
 
+  <template v-if="programDayEntries.length > 0">
+    <div class="sec">
+      <h2>Parti da un programma</h2>
+    </div>
+    <div class="stack">
+      <button
+        v-for="entry in programDayEntries"
+        :key="entry.key"
+        type="button"
+        class="pick"
+        :aria-pressed="isProgramDayChosen(entry)"
+        @click="chooseProgramDay(entry)"
+      >
+        <span class="pick-mark"><AppIcon name="check" /></span>
+        <span class="pick-body">
+          <b class="pick-label--as-saved">{{ entry.label }}</b>
+          <small>{{ entry.base === undefined ? 'Nessun allenamento completato' : labelFor(entry.base) }}</small>
+        </span>
+      </button>
+    </div>
+    <InfoBanner
+      v-if="chosenProgramDayHasNoBase"
+      tone="info"
+      class="copy-note"
+    >
+      Nessun allenamento completato per questa giornata: partirai da zero.
+    </InfoBanner>
+  </template>
+
   <div class="sec">
     <h2>Parti da una giornata precedente</h2>
   </div>
@@ -84,8 +174,8 @@ const createAction = useAsyncAction(async () => {
     <button
       type="button"
       class="pick"
-      :aria-pressed="copyFromId === undefined"
-      @click="copyFromId = undefined"
+      :aria-pressed="choice.kind === 'zero'"
+      @click="choice = { kind: 'zero' }"
     >
       <span class="pick-mark"><AppIcon name="check" /></span>
       <span class="pick-body">
@@ -98,8 +188,8 @@ const createAction = useAsyncAction(async () => {
       :key="workout.id"
       type="button"
       class="pick"
-      :aria-pressed="copyFromId === workout.id"
-      @click="copyFromId = workout.id"
+      :aria-pressed="choice.kind === 'copy' && choice.workoutId === workout.id"
+      @click="choice = { kind: 'copy', workoutId: workout.id }"
     >
       <span class="pick-mark"><AppIcon name="check" /></span>
       <span class="pick-body">
@@ -195,6 +285,10 @@ const createAction = useAsyncAction(async () => {
     display: block;
     font-size: 14px;
     text-transform: capitalize;
+}
+
+.pick-body b.pick-label--as-saved {
+    text-transform: none;
 }
 
 .pick-body small {

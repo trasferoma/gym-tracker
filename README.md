@@ -10,6 +10,7 @@ Uso personale. Interfaccia in italiano, codice in inglese.
 - Raggruppa gli esercizi in **superserie** e **circuiti**, con i tempi di recupero da leggere a colpo d'occhio.
 - Salva **automaticamente** mentre compili: nessun pulsante «salva». Lo stato del salvataggio è sempre visibile.
 - Permette di **copiare la struttura** di una giornata precedente e ripartire da lì.
+- Organizza gli allenamenti in **programmi** con le loro **giornate** (es. «Giorno A»): un nuovo allenamento può partire dall'ultima volta completata di una giornata, con ripetizioni e pesi aggiornati.
 - Mostra lo **storico** in ordine decrescente, con filtro per gruppo muscolare.
 - **Esporta e importa** tutti i dati in un unico file JSON.
 
@@ -109,6 +110,9 @@ L'organizzazione è per **livello**, con sottocartelle per concetto dove i file 
 src/
 ├── domain/              logica di dominio, funzioni pure, nessuna dipendenza da Vue o Dexie
 │   ├── workout.ts             tipi della gerarchia
+│   ├── trainingProgram.ts     tipi del programma e delle giornate
+│   ├── trainingProgramStructure.ts  creazione e rinomina di programmi e giornate, regole sui nomi
+│   ├── programAssignment.ts   associazione allenamento ↔ giornata, contatori, ultimo completato
 │   ├── muscleGroups.ts        catalogo dei gruppi, costante nel codice
 │   ├── identity.ts            generazione UUID, unico punto
 │   ├── localDate.ts           algebra della data locale YYYY-MM-DD
@@ -126,15 +130,15 @@ src/
 ├── backup/              formato, validazione, export, piano e servizio di import
 ├── composables/         stato applicativo reattivo, autosave
 ├── presentation/        formattazione italiana di date, pesi, plurali e schema delle ripetizioni
-├── components/          shell, icone, riscontri, workout, backup
-├── views/               una vista per rotta
+├── components/          shell, icone, riscontri, workout, program, backup
+├── views/               una vista per rotta (Home, Allenamenti, Programmi, Dati, dettagli)
 ├── router/              rotte e provenienza
 └── styles/              token di tema e stili di base
 ```
 
 Regole architetturali mantenute e verificate: **nessun accesso a Dexie fuori da `persistence/`**, nessuna logica di dominio nei componenti, viste thin, nessun colore fuori dai token CSS, nessun uso di `localStorage` per i dati applicativi.
 
-I test stanno accanto al codice che testano, come `src/**/*.spec.ts`. Sono 328 in 33 file, comprese le prove di componente che montano davvero i componenti Vue.
+I test stanno accanto al codice che testano, come `src/**/*.spec.ts`. Sono 476 in 39 file, comprese le prove di componente che montano davvero i componenti Vue.
 
 ### `prototype/`
 
@@ -158,17 +162,25 @@ Il raggruppamento c'è sempre. Un **esercizio singolo** è un raggruppamento con
 
 | Entità | Campi |
 | --- | --- |
-| `Workout` | `id`, `workoutDate` (data locale `YYYY-MM-DD`), `status` (`draft` \| `completed`), `notes`, `muscleGroups`, `createdAt`, `updatedAt` |
+| `Workout` | `id`, `workoutDate` (data locale `YYYY-MM-DD`), `status` (`draft` \| `completed`), `notes`, `muscleGroups`, `programAssignment` facoltativo (`{ programId, dayId }`), `createdAt`, `updatedAt` |
+| `TrainingProgram` | `id`, `name`, `days`, `createdAt`, `updatedAt` |
+| `TrainingProgramDay` | `id`, `name`, `position` |
 | `MuscleGroupWorkout` | `id`, `name` (nome italiano del gruppo), `position`, `clusters` |
 | `ExerciseCluster` | `id`, `kind` (`single` \| `superset` \| `circuit`), `position`, `restAfterRoundSeconds`, `restBetweenExercisesSeconds`, `exercises` |
 | `Exercise` | `id`, `name`, `position`, `notes`, `sets` |
 | `ExerciseSet` | `id`, `position`, `repetitions`, `weight`, `completed`, `notes` |
 
+### Programmi e giornate
+
+Un **programma** è un'etichetta con un nome e un elenco ordinato di **giornate**. Non contiene esercizi: si popola associando allenamenti, bozze o completati, dal dettaglio dell'allenamento (scheda «Programma»), dove si può anche creare al volo una giornata nuova. Programmi e giornate si gestiscono dalla voce **Programmi** della barra (`/programmi`, `/programmi/:id`); nel dettaglio ogni giornata mostra quanti allenamenti ha. Nomi vuoti o già usati sono rifiutati, ignorando maiuscole e spazi ai bordi ma non gli accenti.
+
+In **Nuovo allenamento**, «Parti da un programma» crea la bozza copiando l'**ultimo allenamento completato** di quella giornata (data più recente; a parità, il creato per ultimo), con ripetizioni e pesi, e la associa alla stessa giornata: diventa così la base della volta dopo. Se la giornata non ha completati, la bozza nasce vuota ma già associata. Eliminare un programma o una giornata non elimina allenamenti: perdono solo l'associazione.
+
 Il vincolo da 1 a 3 gruppi si applica al **completamento**, non alla compilazione: una bozza può avere qualsiasi numero di gruppi ed essere salvata. Una giornata già completata invece mantiene l'invariante: un'eliminazione che la lascerebbe senza gruppi viene rifiutata, spiegando il motivo.
 
 ### Perché un unico documento invece di tabelle normalizzate
 
-IndexedDB contiene **una sola tabella `workouts`**, dove ogni record è il `Workout` intero con i suoi array annidati, più una piccola tabella `appMeta` per la data dell'ultimo backup.
+IndexedDB contiene **una tabella `workouts`**, dove ogni record è il `Workout` intero con i suoi array annidati, una tabella `programs` con i programmi e le loro giornate, e una piccola tabella `appMeta` per la data dell'ultimo backup. Gli allenamenti riferiscono programma e giornata per identificativo: rinominarli non riscrive alcun allenamento. Lo schema Dexie è alla versione 3.
 
 I quattro casi d'uso reali dell'app sono leggere una giornata completa, copiarla, aggiornarla atomicamente ed esportarla: con l'aggregato sono tutti un `get` o un `put`, senza join da scrivere a mano e senza transazioni multi-tabella. Il prezzo è che ogni salvataggio riscrive il documento del giorno — pochi KB — e che le interrogazioni trasversali sono scansioni complete della tabella. Con un uso personale, cioè qualche centinaio di record in anni, il costo non si misura. Lo schema è versionato e pronto alle migrazioni.
 
@@ -176,18 +188,18 @@ I quattro casi d'uso reali dell'app sono leggere una giornata completa, copiarla
 
 Schermata **Dati**.
 
-L'esportazione produce `gym-tracker-backup-YYYY-MM-DD.json` con la versione del formato (`2`), l'istante di esportazione e tutti gli allenamenti. Un file con un'altra versione, compresa la `1` precedente ai raggruppamenti, viene rifiutato.
+L'esportazione produce `gym-tracker-backup-YYYY-MM-DD.json` con la versione del formato (`3`), l'istante di esportazione, tutti i programmi e tutti gli allenamenti con le loro associazioni. Un file con un'altra versione, comprese la `1` precedente ai raggruppamenti e la `2` precedente ai programmi, viene rifiutato: un backup esportato prima dell'arrivo dei programmi resta una copia leggibile, non un ripristino dall'app.
 
-L'importazione **valida il file per intero prima di toccare il database**: versione, struttura, tipi, gerarchia, date, `position`, valori delle serie. Un file non valido viene rifiutato spiegando il motivo, e i dati esistenti restano identici. Superata la validazione compare un riepilogo — quanti allenamenti nel file, quanti nuovi, quanti già presenti, quanti più recenti del locale — e due strade:
+L'importazione **valida il file per intero prima di toccare il database**: versione, struttura, tipi, gerarchia, date, `position`, valori delle serie, programmi e giornate, e che ogni allenamento associato punti a un programma e a una giornata presenti nel file. Un file non valido viene rifiutato spiegando il motivo, e i dati esistenti restano identici. Superata la validazione compare un riepilogo — quanti allenamenti nel file, quanti nuovi, quanti già presenti, quanti più recenti del locale — e due strade:
 
-- **Unisci**: confronto per `id`, e a parità di `id` vince il record con `updatedAt` più recente. L'unità di merge è il **workout intero**, mai il singolo campo o la singola serie: un merge parziale produrrebbe giornate che nessuno ha mai registrato.
-- **Sostituisci tutto**: previa conferma, in **una sola transazione** Dexie. Se fallisce a metà, i dati preesistenti restano intatti.
+- **Unisci**: confronto per `id`, e a parità di `id` vince il record con `updatedAt` più recente. L'unità di merge è il **workout intero**, mai il singolo campo o la singola serie: un merge parziale produrrebbe giornate che nessuno ha mai registrato. I programmi si uniscono allo stesso modo, con il programma intero (giornate comprese) come unità; un programma del file con lo stesso nome di uno locale ma `id` diverso entra come programma a sé. Un allenamento rimasto con un riferimento a un programma o a una giornata assenti perde l'associazione.
+- **Sostituisci tutto**: previa conferma, programmi e allenamenti in **una sola transazione** Dexie. Se fallisce a metà, i dati preesistenti restano intatti.
 
 È anche il modo per spostare i dati da un dispositivo a un altro: esporta da uno, importa nell'altro.
 
 ### Azzeramento
 
-In fondo alla schermata Dati, una sezione distinta permette di **cancellare tutti i dati locali**. Richiede **due conferme in sequenza**: la prima quantifica cosa stai perdendo e ti invita a esportare prima, la seconda dichiara che l'operazione è irreversibile. Svuota gli allenamenti e la data dell'ultimo backup in un'unica transazione, riportando l'app allo stato di primo avvio. Non c'è undo, perché non esiste per nessuna operazione dell'app.
+In fondo alla schermata Dati, una sezione distinta permette di **cancellare tutti i dati locali**. Richiede **due conferme in sequenza**: la prima quantifica cosa stai perdendo e ti invita a esportare prima, la seconda dichiara che l'operazione è irreversibile. Svuota allenamenti, programmi e la data dell'ultimo backup in un'unica transazione, riportando l'app allo stato di primo avvio. Non c'è undo, perché non esiste per nessuna operazione dell'app.
 
 ## Limiti della persistenza locale
 

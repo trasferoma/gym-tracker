@@ -10,6 +10,7 @@ const props = withDefaults(defineProps<{ summary: BackupImportSummary; formatVer
 const emit = defineEmits<{ merge: []; replace: [] }>();
 
 const totalLabel = formatCount(props.summary.totalInFile, 'allenamento nel file', 'allenamenti nel file');
+const programsLabel = formatCount(props.summary.programsInFile, 'programma nel file', 'programmi nel file');
 const newLabel = formatCount(props.summary.newCount, 'nuovo', 'nuovi');
 const presentLabel = formatCount(props.summary.alreadyPresentCount, 'già presente', 'già presenti');
 </script>
@@ -19,6 +20,7 @@ const presentLabel = formatCount(props.summary.alreadyPresentCount, 'già presen
     <b>File valido</b> <span class="chip chip--accent">versione {{ formatVersion }}</span>
     <ul>
       <li>{{ totalLabel }}</li>
+      <li>{{ programsLabel }}</li>
       <li>{{ newLabel }}, {{ presentLabel }}</li>
       <li>{{ summary.newerThanLocalCount }} con <span class="num">updatedAt</span> più recente del locale</li>
     </ul>

@@ -23,7 +23,8 @@ export type IconName =
     | 'link'
     | 'unlink'
     | 'bolt'
-    | 'cycle';
+    | 'cycle'
+    | 'clipboard';
 
 defineProps<{ name: IconName }>();
 </script>
@@ -156,5 +157,15 @@ defineProps<{ name: IconName }>();
       v-else-if="name === 'cycle'"
       d="M20 5v5h-5M4 19v-5h5M5.6 9.5A7.5 7.5 0 0 1 19 8l1 2M18.4 14.5A7.5 7.5 0 0 1 5 16l-1-2"
     />
+    <template v-else-if="name === 'clipboard'">
+      <rect
+        x="5"
+        y="5"
+        width="14"
+        height="15.5"
+        rx="2"
+      />
+      <path d="M9 5V4.2a.7.7 0 0 1 .7-.7h4.6a.7.7 0 0 1 .7.7V5M8.5 11h7M8.5 15h5" />
+    </template>
   </svg>
 </template>
