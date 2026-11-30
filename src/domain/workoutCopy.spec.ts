@@ -69,6 +69,17 @@ describe('copyWorkoutStructure', () => {
         expect(copy.muscleGroups[0]!.clusters[0]!.exercises[0]!.sets[0]).not.toHaveProperty('issue');
     });
 
+    it('non copia l\'associazione a un programma', () => {
+        const source: Workout = {
+            ...buildSourceWorkout(),
+            programAssignment: { programId: 'program-1', dayId: 'day-a' }
+        };
+
+        const copy = copyWorkoutStructure(source, '2026-01-20');
+
+        expect(copy).not.toHaveProperty('programAssignment');
+    });
+
     it('riporta gruppi, esercizi, ordine, numero e ordine delle serie, ripetizioni, pesi e note degli esercizi', () => {
         const source = buildSourceWorkout();
 

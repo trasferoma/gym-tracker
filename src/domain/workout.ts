@@ -38,12 +38,18 @@ export interface MuscleGroupWorkout {
     readonly clusters: readonly ExerciseCluster[];
 }
 
+export interface WorkoutProgramAssignment {
+    readonly programId: string;
+    readonly dayId: string;
+}
+
 export interface Workout {
     readonly id: string;
     readonly workoutDate: string;
     readonly status: WorkoutStatus;
     readonly notes: string;
     readonly muscleGroups: readonly MuscleGroupWorkout[];
+    readonly programAssignment?: WorkoutProgramAssignment | undefined;
     readonly createdAt: string;
     readonly updatedAt: string;
 }
