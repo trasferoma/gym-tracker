@@ -1,7 +1,11 @@
+import { dropDanglingProgramAssignments } from '@/domain/programAssignment';
+import type { TrainingProgram } from '@/domain/trainingProgram';
 import type { Workout } from '@/domain/workout';
+import type { BackupContent } from './backupFormat';
 
 export interface BackupImportSummary {
     readonly totalInFile: number;
+    readonly programsInFile: number;
     readonly newCount: number;
     readonly alreadyPresentCount: number;
     readonly newerThanLocalCount: number;
@@ -9,22 +13,31 @@ export interface BackupImportSummary {
 
 export interface BackupImportPlan {
     readonly summary: BackupImportSummary;
+    readonly mergedPrograms: readonly TrainingProgram[];
     readonly mergedWorkouts: readonly Workout[];
 }
 
-export function planImport(fileWorkouts: readonly Workout[], localWorkouts: readonly Workout[]): BackupImportPlan {
-    const localEntries: (readonly [string, Workout])[] = localWorkouts.map((workout) => [workout.id, workout]);
-    const localById = new Map(localEntries);
-    const summary = summarizeImport(fileWorkouts, localById);
-    const mergedWorkouts = mergeWorkouts(fileWorkouts, localById);
-    return { summary, mergedWorkouts };
+interface Versioned {
+    readonly id: string;
+    readonly updatedAt: string;
 }
 
-function summarizeImport(fileWorkouts: readonly Workout[], localById: ReadonlyMap<string, Workout>): BackupImportSummary {
+export function planImport(fileContent: BackupContent, localContent: BackupContent): BackupImportPlan {
+    const localById = indexById(localContent.workouts);
+    const summary = summarizeImport(fileContent, localById);
+    const mergedPrograms = mergeById(fileContent.programs, localContent.programs);
+    const unitedWorkouts = mergeById(fileContent.workouts, localContent.workouts);
+    const mergedWorkouts = dropDanglingProgramAssignments(unitedWorkouts, mergedPrograms);
+    return { summary, mergedPrograms, mergedWorkouts };
+}
+
+function summarizeImport(fileContent: BackupContent, localById: ReadonlyMap<string, Workout>): BackupImportSummary {
+    const fileWorkouts = fileContent.workouts;
     const alreadyPresentWorkouts = fileWorkouts.filter((workout) => localById.has(workout.id));
     const newerThanLocalCount = alreadyPresentWorkouts.filter((workout) => isNewerThanLocal(workout, localById)).length;
     return {
         totalInFile: fileWorkouts.length,
+        programsInFile: fileContent.programs.length,
         newCount: fileWorkouts.length - alreadyPresentWorkouts.length,
         alreadyPresentCount: alreadyPresentWorkouts.length,
         newerThanLocalCount
@@ -36,19 +49,24 @@ function isNewerThanLocal(fileWorkout: Workout, localById: ReadonlyMap<string, W
     return localWorkout !== undefined && fileWorkout.updatedAt > localWorkout.updatedAt;
 }
 
-function mergeWorkouts(fileWorkouts: readonly Workout[], localById: ReadonlyMap<string, Workout>): readonly Workout[] {
+function indexById<T extends Versioned>(items: readonly T[]): ReadonlyMap<string, T> {
+    const entries: (readonly [string, T])[] = items.map((item) => [item.id, item]);
+    return new Map(entries);
+}
+
+function mergeById<T extends Versioned>(fileItems: readonly T[], localItems: readonly T[]): readonly T[] {
+    const localById = indexById(localItems);
     const mergedById = new Map(localById);
-    for (const fileWorkout of fileWorkouts) {
-        const localWorkout = mergedById.get(fileWorkout.id);
-        const winner = pickMoreRecentWorkout(fileWorkout, localWorkout);
-        mergedById.set(fileWorkout.id, winner);
+    for (const fileItem of fileItems) {
+        const winner = pickMoreRecent(fileItem, mergedById.get(fileItem.id));
+        mergedById.set(fileItem.id, winner);
     }
     return Array.from(mergedById.values());
 }
 
-function pickMoreRecentWorkout(fileWorkout: Workout, localWorkout: Workout | undefined): Workout {
-    if (!localWorkout) {
-        return fileWorkout;
+function pickMoreRecent<T extends Versioned>(fileItem: T, localItem: T | undefined): T {
+    if (localItem === undefined) {
+        return fileItem;
     }
-    return fileWorkout.updatedAt > localWorkout.updatedAt ? fileWorkout : localWorkout;
+    return fileItem.updatedAt > localItem.updatedAt ? fileItem : localItem;
 }
