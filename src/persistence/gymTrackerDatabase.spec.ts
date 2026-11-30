@@ -118,3 +118,50 @@ describe('migrazione dello schema alla versione 2', () => {
         expect(migrated).toEqual(current);
     });
 });
+
+describe('migrazione dello schema alla versione 3', () => {
+    const CURRENT_WORKOUT = {
+        ...LEGACY_WORKOUT,
+        muscleGroups: [{ id: 'group-1', name: 'Petto', position: 0, clusters: [] }]
+    };
+
+    async function createVersion2Database(): Promise<void> {
+        const version2Database = new Dexie(DATABASE_NAME);
+        version2Database.version(2).stores({ workouts: 'id, workoutDate, status, createdAt', appMeta: 'key' });
+        await version2Database.table('workouts').put(CURRENT_WORKOUT);
+        await version2Database.table('appMeta').put({ key: 'lastBackupDate', value: '2026-01-10' });
+        version2Database.close();
+    }
+
+    it('apre un database in versione 2 con la tabella dei programmi vuota e i dati intatti', async () => {
+        await createVersion2Database();
+        const database = new GymTrackerDatabase(DATABASE_NAME);
+
+        const workouts = await database.workouts.toArray();
+        const programs = await database.programs.toArray();
+        const lastBackup = await database.appMeta.get('lastBackupDate');
+        database.close();
+
+        expect(programs).toEqual([]);
+        expect(workouts).toEqual([CURRENT_WORKOUT]);
+        expect(lastBackup?.value).toBe('2026-01-10');
+    });
+
+    it('permette di scrivere programmi dopo la migrazione', async () => {
+        await createVersion2Database();
+        const database = new GymTrackerDatabase(DATABASE_NAME);
+        const program = {
+            id: 'program-1',
+            name: 'Prova',
+            days: [{ id: 'day-1', name: 'Giorno A', position: 0 }],
+            createdAt: '2026-01-15T10:00:00.000Z',
+            updatedAt: '2026-01-15T10:00:00.000Z'
+        };
+
+        await database.programs.put(program);
+        const stored = await database.programs.get('program-1');
+        database.close();
+
+        expect(stored).toEqual(program);
+    });
+});
