@@ -24,6 +24,11 @@ type StartChoice =
     | { readonly kind: 'copy'; readonly workoutId: string }
     | { readonly kind: 'programDay'; readonly program: TrainingProgram; readonly day: TrainingProgramDay };
 
+interface ProgramGroup {
+    readonly program: TrainingProgram;
+    readonly entries: readonly ProgramDayEntry[];
+}
+
 interface ProgramDayEntry {
     readonly key: string;
     readonly program: TrainingProgram;
@@ -52,8 +57,15 @@ const choice = ref<StartChoice>({ kind: 'zero' });
 const sameDateCount = computed(() => (
     history.allWorkouts.value.filter((workout) => workout.workoutDate === selectedDate.value).length
 ));
+const openProgramId = ref<string>();
+const programGroups = computed<readonly ProgramGroup[]>(() => (
+    trainingPrograms.programs.value.map((program) => ({
+        program,
+        entries: program.days.map((day) => toProgramDayEntry(program, day)),
+    }))
+));
 const programDayEntries = computed<readonly ProgramDayEntry[]>(() => (
-    trainingPrograms.programs.value.flatMap((program) => program.days.map((day) => toProgramDayEntry(program, day)))
+    programGroups.value.flatMap((group) => group.entries)
 ));
 const chosenProgramDayHasNoBase = computed(() => {
     const current = choice.value;
@@ -92,6 +104,22 @@ function isProgramDayChosen(entry: ProgramDayEntry): boolean {
     return current.kind === 'programDay'
         && current.program.id === entry.program.id
         && current.day.id === entry.day.id;
+}
+
+function isProgramOpen(group: ProgramGroup): boolean {
+    return openProgramId.value === group.program.id;
+}
+
+function toggleProgram(group: ProgramGroup): void {
+    openProgramId.value = isProgramOpen(group) ? undefined : group.program.id;
+}
+
+function describeProgramGroup(group: ProgramGroup): string {
+    const chosenEntry = group.entries.find(isProgramDayChosen);
+    if (chosenEntry !== undefined) {
+        return `Scelta: ${chosenEntry.day.name}`;
+    }
+    return formatCount(group.entries.length, 'giornata', 'giornate');
 }
 
 function chooseProgramDay(entry: ProgramDayEntry): void {
@@ -143,20 +171,43 @@ const createAction = useAsyncAction(async () => {
       <h2>Parti da un programma</h2>
     </div>
     <div class="stack">
-      <button
-        v-for="entry in programDayEntries"
-        :key="entry.key"
-        type="button"
-        class="pick"
-        :aria-pressed="isProgramDayChosen(entry)"
-        @click="chooseProgramDay(entry)"
+      <section
+        v-for="group in programGroups"
+        :key="group.program.id"
+        class="program-folder"
       >
-        <span class="pick-mark"><AppIcon name="check" /></span>
-        <span class="pick-body">
-          <b class="pick-label--as-saved">{{ entry.label }}</b>
-          <small>{{ entry.base === undefined ? 'Nessun allenamento completato' : labelFor(entry.base) }}</small>
-        </span>
-      </button>
+        <button
+          type="button"
+          class="folder-head"
+          :aria-expanded="isProgramOpen(group)"
+          @click="toggleProgram(group)"
+        >
+          <span class="pick-body">
+            <b class="pick-label--as-saved">{{ group.program.name }}</b>
+            <small>{{ describeProgramGroup(group) }}</small>
+          </span>
+          <span class="folder-chevron">▾</span>
+        </button>
+        <div
+          v-if="isProgramOpen(group)"
+          class="stack folder-days"
+        >
+          <button
+            v-for="entry in group.entries"
+            :key="entry.key"
+            type="button"
+            class="pick"
+            :aria-pressed="isProgramDayChosen(entry)"
+            @click="chooseProgramDay(entry)"
+          >
+            <span class="pick-mark"><AppIcon name="check" /></span>
+            <span class="pick-body">
+              <b class="pick-label--as-saved">{{ entry.day.name }}</b>
+              <small>{{ entry.base === undefined ? 'Nessun allenamento completato' : labelFor(entry.base) }}</small>
+            </span>
+          </button>
+        </div>
+      </section>
     </div>
     <InfoBanner
       v-if="chosenProgramDayHasNoBase"
@@ -248,6 +299,39 @@ const createAction = useAsyncAction(async () => {
 .pick[aria-pressed="true"] {
     border-color: var(--accent);
     background: var(--accent-soft);
+}
+
+.program-folder {
+    border: 1px solid var(--border);
+    border-radius: var(--r-md);
+    background: var(--surface);
+}
+
+.folder-head {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    width: 100%;
+    text-align: left;
+    padding: 12px 13px;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+}
+
+.folder-chevron {
+    flex: 0 0 auto;
+    color: var(--text-dim);
+    transition: transform 0.15s;
+}
+
+.folder-head[aria-expanded="true"] .folder-chevron {
+    transform: rotate(180deg);
+}
+
+.folder-days {
+    padding: 0 10px 10px;
 }
 
 .pick-mark {
