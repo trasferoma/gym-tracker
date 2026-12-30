@@ -11,6 +11,7 @@ import ToastMessage from '@/components/feedback/ToastMessage.vue';
 import AppTopBar from '@/components/shell/AppTopBar.vue';
 import { useAsyncAction } from '@/composables/useAsyncAction';
 import { useBackup } from '@/composables/useBackup';
+import { useGoogleIdentity } from '@/composables/useGoogleIdentity';
 import { sharedLoadingIndicator } from '@/composables/useLoadingIndicator';
 import { useStorageStatus } from '@/composables/useStorageStatus';
 import { todayLocalDate } from '@/domain/localDate';
@@ -30,10 +31,12 @@ const PERSISTENCE_OUTCOME_MESSAGES: Record<PersistenceRequestOutcome, string> = 
 
 const backup = useBackup();
 const storage = useStorageStatus();
+const googleIdentityStatus = useGoogleIdentity();
 
 const fileInputRef = useTemplateRef('fileInput');
 const activeDialog = ref<DataViewDialog>();
 const toastMessage = ref<string>();
+const driveFailure = ref<string>();
 
 onMounted(() => {
     void sharedLoadingIndicator.track(() => backup.loadLastBackupDate());
@@ -84,6 +87,16 @@ const persistenceAction = useAsyncAction(async () => {
 const exportAction = useAsyncAction(async () => {
     await backup.exportBackup();
     toastMessage.value = 'Backup esportato';
+});
+
+const driveAction = useAsyncAction(async () => {
+    driveFailure.value = undefined;
+    const result = await backup.saveBackupToDrive();
+    if (result.outcome === 'rejected') {
+        driveFailure.value = result.reason;
+        return;
+    }
+    toastMessage.value = result.outcome === 'saved' ? 'Backup salvato su Drive' : 'Salvataggio annullato';
 });
 
 const mergeAction = useAsyncAction(async () => {
@@ -178,6 +191,30 @@ const resetAction = useAsyncAction(async () => {
   </div>
   <BusyButton
     class="btn btn--primary btn--block"
+    icon="up_tray"
+    :busy="backup.isSavingToDrive.value"
+    :disabled="googleIdentityStatus !== 'ready'"
+    @click="driveAction.run"
+  >
+    Salva su Google Drive
+  </BusyButton>
+  <InfoBanner
+    v-if="googleIdentityStatus === 'unavailable'"
+    tone="warn"
+    class="drive-feedback"
+  >
+    Non riesco a collegarmi a Google Drive: controlla la connessione e riapri questa pagina.
+    Intanto puoi scaricare il file.
+  </InfoBanner>
+  <InfoBanner
+    v-else-if="driveFailure"
+    tone="warn"
+    class="drive-feedback"
+  >
+    {{ driveFailure }}
+  </InfoBanner>
+  <BusyButton
+    class="btn btn--outline btn--block export-button"
     icon="down_tray"
     :busy="exportAction.pending.value"
     @click="exportAction.run"
@@ -315,6 +352,11 @@ const resetAction = useAsyncAction(async () => {
 .hint {
     font-size: 12.5px;
     margin: 9px 2px 0;
+}
+
+.drive-feedback,
+.export-button {
+    margin-top: 9px;
 }
 
 .import-feedback {

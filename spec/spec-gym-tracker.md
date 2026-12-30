@@ -98,7 +98,7 @@ La cardinalità 1..3 dei gruppi è verificata **solo al completamento**; in bozz
 
 **Vincoli**
 - Stack obbligatorio: Vue 3 Composition API con `<script setup>`, TypeScript strict, Vite 6, Vue Router, Dexie 4, `vite-plugin-pwa`, Vitest 3, `fake-indexeddb` per i test di persistenza, Node 18 (Vite 6 e Vitest 3 sono pinnati per questo), ESLint 9 flat config + `vue-tsc`, **senza Prettier**.
-- **Vietati**: qualsiasi backend, database remoto, autenticazione, servizio cloud, Pinia, framework CSS, librerie di grafici, librerie di icone, `localStorage` per i dati applicativi.
+- **Vietati**: qualsiasi backend, database remoto, autenticazione, servizio cloud, Pinia, framework CSS, librerie di grafici, librerie di icone, `localStorage` per i dati applicativi. Unica eccezione, chiesta dall'utente dopo questa specifica: il salvataggio della copia su Google Drive.
 - Nessuna nuova dipendenza oltre a quelle elencate senza decisione esplicita.
 - Solo IndexedDB via Dexie per i dati applicativi, con schema versionato. Date e timestamp ISO 8601; `workoutDate` trattato come data **locale**. `navigator.storage.persist()` richiesto quando supportato.
 - PWA: manifest con nome e colori, modalità standalone, icone derivate da `home.png` (192, 512, maskable), service worker, cache degli asset applicativi, `registerType: 'prompt'`. **Nessuna cache manuale di IndexedDB nel service worker.**
@@ -108,7 +108,7 @@ La cardinalità 1..3 dei gruppi è verificata **solo al completamento**; in bozz
 **Fuori scope**
 - Timer di recupero; schede e programmi di allenamento; gruppi muscolari personalizzati; etichette di sessione; ora dell'allenamento inserita dall'utente; undo.
 - *[Rimosso il 2026-10-10: le statistiche sono state eliminate dall'app; vedi `spec-superserie-circuiti.md` nella cartella di lavoro.]*
-- Autenticazione, sincronizzazione, backend, condivisione, multi-utente, multi-dispositivo automatico (il trasferimento avviene via export/import).
+- Autenticazione, sincronizzazione, backend, condivisione, multi-utente, multi-dispositivo automatico (il trasferimento avviene via export/import). La copia su Google Drive, aggiunta dopo su richiesta dell'utente, non è una sincronizzazione.
 - Refactoring o evoluzione di `prototype/`; supporto a browser senza IndexedDB; installabilità iOS come requisito verificato.
 
 **Definition of done** — criteri verificabili; i criteri 1–16 sono coperti da almeno un test automatico, i criteri 17–20 sono verificati in revisione

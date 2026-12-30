@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import * as backupExport from '@/backup/backupExport';
+import * as driveUpload from '@/drive/driveUpload';
+import { useAsyncAction } from './useAsyncAction';
 import { useBackup } from './useBackup';
+import { readLastBackupDate, writeLastBackupDate } from '@/persistence/appMetaStore';
 import { gymTrackerDatabase } from '@/persistence/gymTrackerDatabase';
 import { listAllPrograms, saveProgram } from '@/persistence/programRepository';
 import { listAllWorkouts, saveWorkout } from '@/persistence/workoutRepository';
@@ -11,7 +14,9 @@ import type { TrainingProgram } from '@/domain/trainingProgram';
 import type { Workout } from '@/domain/workout';
 
 afterEach(async () => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
+    vi.unstubAllGlobals();
     await gymTrackerDatabase.workouts.clear();
     await gymTrackerDatabase.programs.clear();
     await gymTrackerDatabase.appMeta.clear();
@@ -79,6 +84,100 @@ describe('exportBackup', () => {
 
         expect(downloadSpy).toHaveBeenCalledExactlyOnceWith(
                 expect.objectContaining({ programs: [TRIAL_PROGRAM], workouts: [assigned] }), expect.any(String));
+    });
+});
+
+function stubGoogle(windowError?: string) {
+    const requestAccessToken = vi.fn();
+    const oauth2: GoogleOAuth2 = {
+        initTokenClient: (config) => ({
+            requestAccessToken: () => {
+                requestAccessToken();
+                if (windowError !== undefined) {
+                    config.error_callback({ type: windowError });
+                    return;
+                }
+                config.callback({ access_token: 'token' });
+            }
+        }),
+        hasGrantedAllScopes: () => true
+    };
+    vi.stubGlobal('window', { google: { accounts: { oauth2 } } });
+    return requestAccessToken;
+}
+
+function stubDrive(status: number): void {
+    vi.stubGlobal('fetch', () => {
+        const body = JSON.stringify({ files: [{ id: 'folder' }] });
+        const response = new Response(body, { status });
+        return Promise.resolve(response);
+    });
+}
+
+describe('saveBackupToDrive', () => {
+    it('confermata da Drive, registra la data locale dell ultimo backup', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 0, 20, 23, 45, 7));
+        stubGoogle();
+        stubDrive(200);
+        const backup = useBackup();
+
+        const result = await backup.saveBackupToDrive();
+
+        expect(result).toEqual({ outcome: 'saved' });
+        expect(backup.lastBackupDate.value).toBe('2026-01-20');
+        expect(await readLastBackupDate()).toBe('2026-01-20');
+    });
+
+    it.each([
+        { rule: 'con la finestra chiusa', windowError: 'popup_closed', status: 200, outcome: 'cancelled' },
+        { rule: 'con il file rifiutato da Drive', windowError: undefined, status: 403, outcome: 'rejected' }
+    ])('$rule non cambia la data dell ultimo backup', async ({ windowError, status, outcome }) => {
+        vi.spyOn(console, 'warn').mockImplementation(() => {});
+        await writeLastBackupDate('2026-01-01');
+        stubGoogle(windowError);
+        stubDrive(status);
+
+        const result = await useBackup().saveBackupToDrive();
+
+        expect(result.outcome).toBe(outcome);
+        expect(await readLastBackupDate()).toBe('2026-01-01');
+    });
+
+    it('chiede il token nello stesso istante del tocco, anche dentro un azione asincrona', async () => {
+        const requestAccessToken = stubGoogle();
+        stubDrive(200);
+        const readWorkouts = vi.spyOn(gymTrackerDatabase.workouts, 'toArray');
+        const backup = useBackup();
+        const driveAction = useAsyncAction(async () => {
+            await backup.saveBackupToDrive();
+        });
+
+        const saving = driveAction.run();
+
+        expect(requestAccessToken).toHaveBeenCalledOnce();
+        expect(readWorkouts).not.toHaveBeenCalled();
+        await saving;
+    });
+});
+
+describe('backup su Drive e file scaricato', () => {
+    it('hanno lo stesso contenuto, e il nome su Drive porta data e ora locali', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(new Date(2026, 0, 20, 9, 5, 7));
+        const downloadSpy = vi.spyOn(backupExport, 'downloadBackupFile').mockImplementation(() => {});
+        const uploadSpy = vi.spyOn(driveUpload, 'uploadToBackupFolder').mockResolvedValue({ outcome: 'saved' });
+        stubGoogle();
+        await saveWorkout(createDraftWorkout('2026-01-10'));
+        const backup = useBackup();
+
+        await backup.exportBackup();
+        await backup.saveBackupToDrive();
+
+        const downloaded = downloadSpy.mock.lastCall![0];
+        const content = backupExport.serializeBackup(downloaded);
+        const name = 'gym-tracker-backup-2026-01-20_09-05-07.json';
+        expect(uploadSpy).toHaveBeenCalledExactlyOnceWith('token', { name, content });
     });
 });
 

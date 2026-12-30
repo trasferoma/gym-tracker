@@ -2,9 +2,16 @@ const LOCAL_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 export function toLocalDate(date: Date): string {
     const year = date.getFullYear();
-    const month = String(date.getMonth() + 1).padStart(2, '0');
-    const day = String(date.getDate()).padStart(2, '0');
+    const month = padToTwoDigits(date.getMonth() + 1);
+    const day = padToTwoDigits(date.getDate());
     return `${year}-${month}-${day}`;
+}
+
+export function toLocalTime(date: Date): string {
+    const hours = padToTwoDigits(date.getHours());
+    const minutes = padToTwoDigits(date.getMinutes());
+    const seconds = padToTwoDigits(date.getSeconds());
+    return `${hours}:${minutes}:${seconds}`;
 }
 
 export function todayLocalDate(): string {
@@ -30,4 +37,8 @@ export function isValidLocalDate(value: string): boolean {
     const day = Number(dayText);
     const parsedDate = new Date(year, month - 1, day);
     return parsedDate.getFullYear() === year && parsedDate.getMonth() === month - 1 && parsedDate.getDate() === day;
+}
+
+function padToTwoDigits(value: number): string {
+    return String(value).padStart(2, '0');
 }

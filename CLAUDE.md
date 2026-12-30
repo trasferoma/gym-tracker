@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Cos'è
 
-PWA mobile-first per registrare gli allenamenti in palestra. **Nessun backend, nessuna autenticazione, nessuna rete**: tutti i dati vivono in IndexedDB sul dispositivo. Uso personale.
+PWA mobile-first per registrare gli allenamenti in palestra. **Nessun backend, nessun account dell'app**: tutti i dati vivono in IndexedDB sul dispositivo. L'unica chiamata esterna è il salvataggio della copia su Google Drive, su richiesta dell'utente dalla schermata Dati. Uso personale.
 
 **Interfaccia e testi in italiano, codice e identificatori in inglese.** Anche i messaggi di errore e di rifiuto restituiti dal dominio sono stringhe italiane rivolte all'utente.
 
@@ -118,6 +118,7 @@ Organizzazione **per livello**, con la dipendenza che punta sempre verso il bass
 domain/       funzioni pure e tipi. Zero import da Vue, Dexie, browser API
 persistence/  UNICO punto che conosce Dexie
 backup/       formato, validazione, piano e servizio di import/export
+drive/        accesso Google e caricamento su Drive: non conosce Gym Tracker né Vue
 composables/  stato reattivo, autosave, orchestrazione domain ↔ persistence
 presentation/ formattazione italiana di date, pesi, plurali
 components/   presentazionali, per concetto (shell, feedback, workout, program, icon, backup)
@@ -179,6 +180,10 @@ L'importazione **valida il file per intero prima di toccare il database** (`back
 
 Il formato del backup è alla **versione 3** (`BACKUP_FORMAT_VERSION`): `{ formatVersion, exportedAt, programs, workouts }`. La validazione controlla anche programmi e giornate (id unici nel file, nomi non vuoti, posizioni contigue) e che ogni `programAssignment` punti a un programma del file e a una sua giornata; `parseWorkout` conserva `programAssignment` quando presente e omette la chiave quando assente. Un file con qualunque altra versione, comprese la 1 e la 2, è rifiutato come versione non supportata: per scelta dell'utente non c'è compatibilità all'indietro.
 
+### Copia su Google Drive
+
+Dalla schermata Dati, «Salva su Google Drive» carica nella cartella «Backup PWA» un file nuovo a ogni salvataggio (`gym-tracker-backup-AAAA-MM-GG_HH-mm-ss.json`), con lo stesso contenuto del file scaricato. La data dell'ultimo backup cambia solo dopo la conferma di Drive. `requestAccessToken` va chiamato nel gestore del tocco, senza `await` prima (nemmeno negli involucri come `useAsyncAction`), altrimenti il browser blocca la finestra; i dati si leggono dopo il token, che non viene mai salvato né stampato. La libreria di Google si carica solo aprendo la schermata Dati. L'indirizzo `https://gym-tracker-4tm.pages.dev` deve stare fra le origini JavaScript autorizzate del client OAuth (Google Cloud Console): da altri indirizzi, anteprime comprese, l'accesso non riesce. `drive/` è copiata da Morettario, con lo stesso client OAuth: le app condividono la cartella.
+
 ## Convenzioni di codice
 
 - **Indentazione a 4 spazi**, punto e virgola sempre, apici singoli in TS.
@@ -197,7 +202,7 @@ Vitest, file `*.spec.ts` **accanto al codice che testano**. L'ambiente di defaul
 
 `vitest.setup.ts` installa `fake-indexeddb/auto` e il polyfill di `crypto`, quindi i test di `persistence/` girano su un IndexedDB vero in memoria: vanno ripuliti fra un test e l'altro, non mockati.
 
-Stato attuale della suite: **476 test in 39 file**, tutti verdi su Node 22, con lint e typecheck puliti. Su Node 18 falliscono i test della migrazione Dexie (`CustomEvent is not defined`): è l'ennesimo motivo per cui serve Node ≥ 20.19.
+Stato attuale della suite: **498 test in 41 file**, tutti verdi su Node 22, con lint e typecheck puliti. Su Node 18 falliscono i test della migrazione Dexie (`CustomEvent is not defined`): è l'ennesimo motivo per cui serve Node ≥ 20.19.
 
 ## Stato del repository
 

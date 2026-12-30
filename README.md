@@ -1,6 +1,6 @@
 # Gym Tracker
 
-PWA mobile-first per registrare gli allenamenti in palestra. Funziona **offline**, non ha backend, non ha autenticazione, e tutti i dati restano nel browser del dispositivo.
+PWA mobile-first per registrare gli allenamenti in palestra. Funziona **offline**, non ha backend, non ha un account proprio, e i dati stanno nel browser del dispositivo. Solo la copia su Google Drive, quando la chiedi, usa la rete e il tuo account Google.
 
 Uso personale. Interfaccia in italiano, codice in inglese.
 
@@ -13,6 +13,7 @@ Uso personale. Interfaccia in italiano, codice in inglese.
 - Organizza gli allenamenti in **programmi** con le loro **giornate** (es. «Giorno A»): un nuovo allenamento può partire dall'ultima volta completata di una giornata, con ripetizioni e pesi aggiornati.
 - Mostra lo **storico** in ordine decrescente, con filtro per gruppo muscolare.
 - **Esporta e importa** tutti i dati in un unico file JSON.
+- Salva la stessa copia direttamente su **Google Drive**.
 
 Più allenamenti nello stesso giorno sono ammessi: nello storico si distinguono per ora di creazione e gruppi muscolari.
 
@@ -34,7 +35,7 @@ Nessun framework CSS, nessuna libreria di icone, nessuno store globale. Le icone
 ## Prerequisiti
 
 - **Node.js ≥ 20.19** e npm. Sviluppato su Node 18, poi migrato e verificato su **Node 22.23.2** con npm 10.9.8.
-- Nessun database, nessun servizio esterno, nessuna variabile d'ambiente.
+- Nessun database e nessuna variabile d'ambiente. L'unico servizio esterno è Google Drive, facoltativo.
 
 Il file `.node-version` dichiara `22`: se usi un gestore di versioni come [fnm](https://github.com/Schniz/fnm) o [Volta](https://volta.sh/), entrando nella cartella la versione giusta viene selezionata da sé.
 
@@ -128,6 +129,7 @@ src/
 │   └── exerciseSuggestions.ts suggerimenti dallo storico
 ├── persistence/         unico punto che conosce Dexie
 ├── backup/              formato, validazione, export, piano e servizio di import
+├── drive/               accesso Google e caricamento su Drive
 ├── composables/         stato applicativo reattivo, autosave
 ├── presentation/        formattazione italiana di date, pesi, plurali e schema delle ripetizioni
 ├── components/          shell, icone, riscontri, workout, program, backup
@@ -138,7 +140,7 @@ src/
 
 Regole architetturali mantenute e verificate: **nessun accesso a Dexie fuori da `persistence/`**, nessuna logica di dominio nei componenti, viste thin, nessun colore fuori dai token CSS, nessun uso di `localStorage` per i dati applicativi.
 
-I test stanno accanto al codice che testano, come `src/**/*.spec.ts`. Sono 476 in 39 file, comprese le prove di componente che montano davvero i componenti Vue.
+I test stanno accanto al codice che testano, come `src/**/*.spec.ts`. Sono 498 in 41 file, comprese le prove di componente che montano davvero i componenti Vue.
 
 ### `prototype/`
 
@@ -197,13 +199,19 @@ L'importazione **valida il file per intero prima di toccare il database**: versi
 
 È anche il modo per spostare i dati da un dispositivo a un altro: esporta da uno, importa nell'altro.
 
+### Copia su Google Drive
+
+Nella stessa schermata, **Salva su Google Drive** carica la copia nella cartella «Backup PWA», un file nuovo ogni volta, con data e ora nel nome (`gym-tracker-backup-YYYY-MM-DD_HH-mm-ss.json`) e lo stesso contenuto del file esportato. La libreria di accesso di Google si carica quando apri la schermata Dati, e con questo accesso si vedono su Drive soltanto i file creati da Gym Tracker e da Morettario, che usano lo stesso client OAuth e la stessa cartella. La data dell'ultimo backup si aggiorna solo dopo la conferma di Drive. Per ripristinare si scarica il file da Drive e lo si importa.
+
+L'indirizzo `https://gym-tracker-4tm.pages.dev` deve stare fra le origini JavaScript autorizzate del client OAuth.
+
 ### Azzeramento
 
 In fondo alla schermata Dati, una sezione distinta permette di **cancellare tutti i dati locali**. Richiede **due conferme in sequenza**: la prima quantifica cosa stai perdendo e ti invita a esportare prima, la seconda dichiara che l'operazione è irreversibile. Svuota allenamenti, programmi e la data dell'ultimo backup in un'unica transazione, riportando l'app allo stato di primo avvio. Non c'è undo, perché non esiste per nessuna operazione dell'app.
 
 ## Limiti della persistenza locale
 
-I dati vivono **solo** in IndexedDB, nel browser, su quel dispositivo. Nessuna copia altrove, nessuna sincronizzazione.
+I dati vivono in IndexedDB, nel browser, su quel dispositivo. Nessuna copia altrove se non la fai tu (file o Google Drive), nessuna sincronizzazione.
 
 Vanno persi se: disinstalli l'app o cancelli i dati del sito; il browser fa pulizia dello spazio sotto pressione; usi una finestra anonima; passi a un altro browser o a un altro dispositivo.
 
